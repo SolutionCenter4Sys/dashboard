@@ -1,0 +1,27 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="circleClip">
+      <circle cx="32" cy="32" r="30" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#circleClip)">
+    <rect width="64" height="64" fill="#f1f1f1" />
+    <rect y="4.9" width="64" height="4.9" fill="#bf0a30" />
+    <rect y="14.7" width="64" height="4.9" fill="#bf0a30" />
+    <rect y="24.5" width="64" height="4.9" fill="#bf0a30" />
+    <rect y="34.3" width="64" height="4.9" fill="#bf0a30" />
+    <rect y="44.1" width="64" height="4.9" fill="#bf0a30" />
+    <rect y="53.9" width="64" height="4.9" fill="#bf0a30" />
+    <rect width="32" height="34.3" fill="#002868" />
+    <circle cx="8" cy="8" r="1.5" fill="white" />
+    <circle cx="16" cy="8" r="1.5" fill="white" />
+    <circle cx="24" cy="8" r="1.5" fill="white" />
+    <circle cx="8" cy="18" r="1.5" fill="white" />
+    <circle cx="16" cy="18" r="1.5" fill="white" />
+    <circle cx="24" cy="18" r="1.5" fill="white" />
+    <circle cx="8" cy="28" r="1.5" fill="white" />
+    <circle cx="16" cy="28" r="1.5" fill="white" />
+    <circle cx="24" cy="28" r="1.5" fill="white" />
+  </g>
+  <circle cx="32" cy="32" r="30" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+</svg>

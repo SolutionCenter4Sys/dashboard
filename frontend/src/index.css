@@ -1,0 +1,246 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+}
+
+:root {
+  /* Default Dark Theme (Glassmorphism Premium) */
+  --background: #162138;
+  /* Slate 900 */
+  --surface: rgba(30, 41, 59, 0.7);
+  /* Slate 800 with opacity */
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+
+  --sidebar-bg: rgba(15, 23, 42, 0.6);
+  --sidebar-border: rgba(255, 255, 255, 0.05);
+
+  --card-bg: rgba(22, 33, 56, 0.82);
+  --card-border: rgba(148, 163, 184, 0.26);
+
+  --input-bg: #0f172a;
+  --input-border: rgba(255, 255, 255, 0.1);
+
+  --glass-border: rgba(148, 163, 184, 0.24);
+  --glass-bg: rgba(22, 33, 56, 0.76);
+  --glass-shadow: 0 10px 28px rgba(2, 6, 23, 0.28);
+}
+
+/* Light Theme (Crystal Clear Glass) */
+.light {
+  --background: #f8f6fb;
+  /* Light warm base to blend with orange/pink header */
+  --surface: rgba(255, 255, 255, 0.95);
+  --text-primary: #0f172a;
+  /* Slate 900 */
+  --text-secondary: #334155;
+  /* Slate 700 - mais escuro para melhor legibilidade */
+
+  --sidebar-bg: rgba(255, 255, 255, 0.95);
+  --sidebar-border: rgba(15, 23, 42, 0.16);
+
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --card-border: rgba(100, 116, 139, 0.24);
+
+  --input-bg: #ffffff;
+  --input-border: #cbd5e1;
+  /* Slate 300 - mais escuro */
+
+  --glass-border: rgba(100, 116, 139, 0.22);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+@layer base {
+  body {
+    @apply bg-[var(--background)] text-[var(--text-primary)] transition-colors duration-300;
+    font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+    /* Mesh Gradient Background tuned to orange + pink */
+    background-image:
+      radial-gradient(at 8% 0%, rgba(255, 138, 42, 0.44) 0px, transparent 58%),
+      radial-gradient(at 92% 0%, rgba(255, 79, 163, 0.40) 0px, transparent 58%),
+      radial-gradient(at 100% 100%, rgba(255, 122, 186, 0.30) 0px, transparent 58%),
+      radial-gradient(at 0% 100%, rgba(96, 165, 250, 0.22) 0px, transparent 56%),
+      radial-gradient(at 50% 10%, rgba(255, 138, 42, 0.28) 0px, transparent 52%),
+      radial-gradient(at 50% 92%, rgba(255, 79, 163, 0.26) 0px, transparent 52%);
+    background-attachment: fixed;
+  }
+
+  /* Light mode: clearer base with linked header tones */
+  .light body {
+    background-image:
+      radial-gradient(at 10% 0%, rgba(255, 138, 42, 0.25) 0px, transparent 58%),
+      radial-gradient(at 92% 0%, rgba(255, 79, 163, 0.24) 0px, transparent 58%),
+      radial-gradient(at 100% 100%, rgba(255, 122, 186, 0.16) 0px, transparent 58%),
+      radial-gradient(at 0% 100%, rgba(96, 165, 250, 0.10) 0px, transparent 56%),
+      radial-gradient(at 50% 8%, rgba(255, 138, 42, 0.14) 0px, transparent 52%),
+      radial-gradient(at 50% 92%, rgba(255, 79, 163, 0.13) 0px, transparent 52%);
+  }
+
+  /* In light mode, "border-white/*" classes need contrast */
+  .light .border-white\/5 {
+    border-color: rgba(15, 23, 42, 0.08) !important;
+  }
+
+  .light .border-white\/10 {
+    border-color: rgba(15, 23, 42, 0.14) !important;
+  }
+
+  .light .border-white\/20 {
+    border-color: rgba(15, 23, 42, 0.2) !important;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    letter-spacing: -0.01em;
+  }
+
+  /* Global solid style for native dropdowns in both themes */
+  select {
+    background-color: var(--input-bg) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--input-border) !important;
+  }
+
+  select option,
+  select optgroup {
+    background-color: var(--input-bg) !important;
+    color: var(--text-primary) !important;
+  }
+}
+
+@layer components {
+
+  /* Glass Panel Utility */
+  .glass-panel {
+    @apply rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[var(--glass-shadow)];
+  }
+
+  /* Unified neutral block style across pages */
+  .ui-block {
+    @apply rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--glass-shadow)];
+  }
+
+  /* Unified primary action (blue) */
+  .ui-btn-primary {
+    @apply bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all shadow-lg shadow-blue-500/20;
+  }
+
+  /* Unified secondary action */
+  .ui-btn-secondary {
+    @apply bg-[var(--input-bg)]/50 hover:bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl transition-all;
+  }
+
+  /* Scrollbar Styling */
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    @apply bg-gray-500/20 rounded-full hover:bg-gray-500/40;
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.5s ease-out;
+  }
+
+  .animate-fade-in-down {
+    animation: fadeInDown 0.5s ease-out;
+  }
+
+  .animate-pulse-slow {
+    animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .animate-wave {
+    animation: waveFloat 12s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .animate-wave-slow {
+    animation: waveFloatSlow 18s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes fadeInDown {
+    from {
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes waveFloat {
+    0%, 100% {
+      transform: translateX(0);
+    }
+
+    50% {
+      transform: translateX(-3.5%);
+    }
+  }
+
+  @keyframes waveFloatSlow {
+    0%, 100% {
+      transform: translateX(0);
+    }
+
+    50% {
+      transform: translateX(2.5%);
+    }
+  }
+
+  /* Solid project filter panel (no transparency) */
+  .project-filter-panel,
+  .project-filter-panel__header,
+  .project-filter-panel__body,
+  .project-filter-panel__list,
+  .project-filter-panel__footer {
+    background-color: var(--input-bg);
+  }
+
+  /* Subtle glow for KPI numeric values in dark theme */
+  .kpi-value-glow {
+    text-shadow: none;
+  }
+
+  .dark .kpi-value-glow {
+    text-shadow: 0 0 6px rgba(248, 250, 252, 0.18);
+  }
+
+  .project-filter-input {
+    background-color: var(--input-bg);
+    border: 1px solid var(--input-border);
+  }
+
+  .project-filter-input option {
+    background-color: var(--input-bg);
+    color: var(--text-primary);
+  }
+
+  /* Shared solid dropdown panel utility */
+  .ui-dropdown-panel {
+    background-color: var(--input-bg);
+    border: 1px solid var(--input-border);
+  }
+}

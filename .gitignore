@@ -1,0 +1,87 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+**/.env
+
+# Cache
+.cache/
+.vite/
+.turbo/
+.parcel-cache/
+.eslintcache
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+.cursor/
+*.swp
+*.swo
+*~
+
+# VS Code workspace files (contêm caminhos absolutos locais)
+*.code-workspace
+
+# Supabase
+backend/supabase/.temp/
+.supabase/
+
+# Docker
+docker-compose.override.yml
+
+# Testing
+coverage/
+.nyc_output/
+
+# Temporary files
+*.tmp
+*.temp
+.temp/
+lint_output.txt
+
+# Arquivos de debug (não devem ir para produção)
+debug-schema.js
+
+# Lock files (keep package-lock.json, but ignore others if needed)
+# pnpm-lock.yaml
+# yarn.lock
+bun.lockb
+
+# BMAD files (não fazem parte da aplicação)
+_bmad/
+_bmad-output/
+_bmad-*/
+
+# Cursor project metadata / transcripts
+agent-transcripts/
+terminals/
+
+# Scripts temporários (seed em JS, manter apenas os .sql)
+scripts/seed-*.js
+
+# Pastas externas / templates baixados que não fazem parte do projeto
+gentle-wave-decor-main/
+Agents Qualidade/
