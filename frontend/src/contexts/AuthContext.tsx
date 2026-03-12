@@ -20,6 +20,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         console.log('AuthProvider: Starting initialization sequence...');
 
+        if (!supabase) {
+            console.error('AuthProvider: Supabase client is null. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+            setLoading(false);
+            return;
+        }
+
         // Safety timeout: If auth takes more than 7 seconds, unlock the UI
         const timeoutId = setTimeout(() => {
             console.warn('AuthProvider: Initialization timed out. Forcing loading to false.');
@@ -28,11 +34,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         const initAuth = async () => {
             try {
-                if (!supabase) {
-                    console.error('AuthProvider: Supabase not found');
-                    return;
-                }
-
                 console.log('AuthProvider: Getting session...');
                 const { data: { session }, error } = await supabase.auth.getSession();
 
@@ -84,6 +85,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, []);
 
     const fetchProfile = async (userId: string) => {
+        if (!supabase) return;
         console.log('AuthProvider: Fetching profile:', userId);
         try {
             const { data, error } = await supabase
@@ -106,6 +108,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     const signOut = async () => {
         console.log('AuthProvider: Signing out...');
+        if (!supabase) {
+            setUser(null);
+            setProfile(null);
+            return;
+        }
         try {
             await supabase.auth.signOut();
             setUser(null);

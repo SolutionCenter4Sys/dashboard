@@ -155,12 +155,13 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         if (!hasSupabase()) return;
         setLoading(true);
         try {
-            const [clientsRes, projectsRes, suitesRes, plansRes, bugsRes] = await Promise.all([
+            const [clientsRes, projectsRes, suitesRes, plansRes, bugsRes, suiteStatusRes] = await Promise.all([
                 supabase.from('clientes').select('*').order('nome'),
                 supabase.from('projetos').select('*').order('nome_projeto'),
                 supabase.from('suites_testes').select('*'),
                 supabase.from('planejamento_diario').select('*'),
-                supabase.from('falhas').select('*')
+                supabase.from('falhas').select('*'),
+                supabase.from('vw_status_suite_calculado').select('suite_id, status_suite_calculado')
             ]);
 
             if (clientsRes.data) setClients(clientsRes.data);
@@ -169,7 +170,19 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
                 const adjustedProjects = await extendConcludedProjectsWindow(projectsRes.data as Project[]);
                 setProjects(adjustedProjects);
             }
-            if (suitesRes.data) setSuites(suitesRes.data);
+            if (suitesRes.data) {
+                const statusBySuiteId = new Map<string, string>(
+                    (suiteStatusRes.data ?? []).map((row: { suite_id: string; status_suite_calculado: string }) => [
+                        row.suite_id,
+                        row.status_suite_calculado,
+                    ])
+                );
+                const mergedSuites = suitesRes.data.map((suite) => ({
+                    ...suite,
+                    status: statusBySuiteId.get(suite.id) ?? suite.status,
+                }));
+                setSuites(mergedSuites);
+            }
             if (plansRes.data) setDailyPlans(plansRes.data);
             if (bugsRes.data) setBugs(bugsRes.data);
 

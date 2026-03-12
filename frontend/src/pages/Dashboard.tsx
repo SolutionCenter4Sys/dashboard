@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { clsx } from 'clsx';
 import {
     ResponsiveContainer,
     Line,
@@ -26,6 +27,8 @@ import { DonutKpiCard } from '../components/dashboard/DonutKpiCard';
 import { HealthExecutiveCard } from '../components/dashboard/HealthExecutiveCard';
 import { ChartCard } from '../components/dashboard/ChartCard';
 import { PieWithLegend } from '../components/dashboard/PieWithLegend';
+import { DailyStatusBoard } from '../components/dashboard/DailyStatusBoard';
+import { getSuiteOwnershipMap } from '../utils/qaInputs';
 import {
     SEVERITY_COLORS,
     EXEC_STATUS_COLORS,
@@ -41,12 +44,18 @@ type ImportantPointsPayload = Record<
 >;
 
 const IMPORTANT_POINTS_KEY = 'qa_nexus_important_points_v1';
+const KPI_LAYOUT_KEY = 'qa_nexus_kpi_layout_v1';
+const EXECUTED_HISTORY_KEY = 'qa_executed_today_history_v1';
 const SUITES_PER_PAGE = 5;
 
 const isCriticalBug = (bug: { severidade?: string }) => bug.severidade === 'Crítico';
 const formatInt = (value: number, locale: string) => value.toLocaleString(locale);
 
-export default function Dashboard() {
+interface DashboardProps {
+    subTab?: string;
+}
+
+export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     const { t, i18n } = useTranslation();
     const {
         projects,
@@ -63,10 +72,22 @@ export default function Dashboard() {
     const { addNotification } = useNotifications();
 
     const [isEditingPoints, setIsEditingPoints] = useState(false);
+    const [isEditingKpis, setIsEditingKpis] = useState(false);
     const [importantPoints, setImportantPoints] = useState('');
     const [importantMeta, setImportantMeta] = useState<{ updatedAt: string; updatedBy: string } | null>(null);
     const [suitePage, setSuitePage] = useState(1);
     const pointsRef = useRef<HTMLTextAreaElement>(null);
+    const suiteOwnershipMap = useMemo(() => getSuiteOwnershipMap(), []);
+    const [kpiOrder, setKpiOrder] = useState<string[]>(() => {
+        try {
+            const raw = localStorage.getItem(KPI_LAYOUT_KEY);
+            if (!raw) return ['gap', 'bugs_dev', 'realizado', 'total_cts'];
+            const parsed = JSON.parse(raw) as string[];
+            return parsed.length === 4 ? parsed : ['gap', 'bugs_dev', 'realizado', 'total_cts'];
+        } catch {
+            return ['gap', 'bugs_dev', 'realizado', 'total_cts'];
+        }
+    });
     const statusByCode = useMemo<Record<StatusCode, StatusMeta>>(() => ({
         concluido: { code: 'concluido', icon: 'happy', label: t('dashboard_page.status_concluded'), tone: 'emerald' },
         impedido: { code: 'impedido', icon: 'sad', label: t('dashboard_page.status_blocked'), tone: 'red' },
@@ -254,6 +275,8 @@ export default function Dashboard() {
         const totalCTs = filteredSuites.reduce((acc, s) => acc + (s.total_cts || 0), 0);
         const totalPlanned = filteredDailyPlans.reduce((acc, p) => acc + (p.planejado || 0), 0);
         const totalPassed = filteredDailyPlans.reduce((acc, p) => acc + (p.passado || 0), 0);
+        const totalNa = filteredDailyPlans.reduce((acc, p) => acc + (p.na || 0), 0);
+        const totalCanceled = filteredDailyPlans.reduce((acc, p) => acc + (p.cancelado || 0), 0);
         const totalFailed = filteredDailyPlans.reduce((acc, p) => acc + (p.falha || 0), 0);
         const totalBlocked = filteredDailyPlans.reduce((acc, p) => acc + (p.bloqueado || 0), 0);
         const totalInExec = filteredDailyPlans.reduce((acc, p) => acc + (p.em_execucao || 0), 0);
@@ -271,6 +294,8 @@ export default function Dashboard() {
             ctsFailed: totalFailed,
             ctsBlocked: totalBlocked,
         });
+        const totalFinished = totalPassed + totalNa + totalCanceled;
+        const realPercentGlobal = totalCTs > 0 ? (totalFinished / totalCTs) * 100 : 0;
         const bugsDevPercent = totalCTs > 0 ? (totalBugs / totalCTs) * 100 : 0;
         const impactingBugs = criticalBugs + highBugs;
         const impactPercent = totalBugs > 0 ? (impactingBugs / totalBugs) * 100 : 0;
@@ -287,8 +312,11 @@ export default function Dashboard() {
         return {
             totalCTs,
             totalPlanned,
-            totalExecuted: calc.executedForProgress,
+            totalExecuted: totalFinished,
+            totalFinished,
             totalPassed,
+            totalNa,
+            totalCanceled,
             totalFailed,
             totalBlocked,
             totalInExec,
@@ -301,8 +329,9 @@ export default function Dashboard() {
             bugsDevPercent,
             impactPercent,
             planPercent: calc.planPercent,
-            realPercent: calc.realPercent,
-            gapPercent: calc.gapPercent,
+            realPercent: realPercentGlobal,
+            gapPercent: calc.planPercent - realPercentGlobal,
+            gapCount: Math.max(totalPlanned - totalFinished, 0),
             replan,
             docsCoverageRaw,
             docsCompleteCount,
@@ -315,6 +344,50 @@ export default function Dashboard() {
         ? `${clients.find((c) => c.id === filteredProjects[0].cliente_id)?.nome || ''} - ${filteredProjects[0].nome_projeto}`
         : `${t('dashboard_page.title_dashboard')} - ${filteredProjects.length} ${t('dashboard_page.projects_label')}`;
 
+    useEffect(() => {
+        localStorage.setItem(KPI_LAYOUT_KEY, JSON.stringify(kpiOrder));
+    }, [kpiOrder]);
+
+    const moveKpi = (fromIndex: number, direction: -1 | 1) => {
+        const toIndex = fromIndex + direction;
+        if (toIndex < 0 || toIndex >= kpiOrder.length) return;
+        setKpiOrder((prev) => {
+            const next = [...prev];
+            const temp = next[fromIndex];
+            next[fromIndex] = next[toIndex];
+            next[toIndex] = temp;
+            return next;
+        });
+    };
+
+    const topKpiMap = useMemo(() => ({
+        total_cts: {
+            label: t('dashboard_page.stat_total_cts'),
+            value: formatInt(metrics.totalCTs, dateLocale),
+            accent: 'violet' as const,
+        },
+        finalizado: {
+            label: t('dashboard_page.kpi_finished'),
+            value: formatInt(metrics.totalFinished, dateLocale),
+            accent: 'emerald' as const,
+        },
+        realizado: {
+            label: t('dashboard_page.kpi_real_percent'),
+            value: `${metrics.realPercent.toFixed(1)}%`,
+            accent: 'sky' as const,
+        },
+        gap: {
+            label: t('dashboard_page.kpi_gap'),
+            value: `${formatInt(metrics.gapCount, dateLocale)} CTs`,
+            accent: metrics.gapCount > 0 ? 'amber' as const : 'emerald' as const,
+        },
+        bugs_dev: {
+            label: t('dashboard_page.kpi_bugs_dev_percent'),
+            value: `${metrics.bugsDevPercent.toFixed(1)}%`,
+            accent: metrics.bugsDevPercent > 10 ? 'rose' as const : 'amber' as const,
+        },
+    }), [dateLocale, metrics.bugsDevPercent, metrics.gapCount, metrics.gapPercent, metrics.realPercent, metrics.totalCTs, metrics.totalFinished, t]);
+
     const burnupData = useMemo(() => {
         if (filteredDailyPlans.length === 0) return [];
         const totalCTs = filteredSuites.reduce((acc, suite) => acc + (suite.total_cts || 0), 0);
@@ -323,27 +396,62 @@ export default function Dashboard() {
             const row = perDay.get(p.data) || { planned: 0, realized: 0 };
             perDay.set(p.data, {
                 planned: row.planned + (p.planejado || 0),
-                realized: row.realized + (p.passado || 0) + (p.falha || 0),
+                realized: row.realized + (p.passado || 0) + (p.na || 0) + (p.cancelado || 0),
             });
         });
 
-        let cPlan = 0;
-        let cReal = 0;
-        return Array.from(perDay.entries())
+        const currentData = Array.from(perDay.entries())
             .sort(([a], [b]) => new Date(a).getTime() - new Date(b).getTime())
             .map(([date, v]) => {
-                cPlan += v.planned;
-                cReal += v.realized;
-                const plannedPct = totalCTs > 0 ? (cPlan / totalCTs) * 100 : 0;
-                const realPct = totalCTs > 0 ? (cReal / totalCTs) * 100 : 0;
+                const plannedPct = totalCTs > 0 ? (v.planned / totalCTs) * 100 : 0;
+                const realPct = totalCTs > 0 ? (v.realized / totalCTs) * 100 : 0;
                 return {
                     name: new Date(date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+                    dateKey: date,
                     fullDate: new Date(date).toLocaleDateString(dateLocale, { day: '2-digit', month: '2-digit', year: '2-digit' }),
                     planejado: Number(Math.min(100, plannedPct).toFixed(1)),
                     realizado: Number(Math.min(100, realPct).toFixed(1)),
                 };
             });
-    }, [filteredDailyPlans, filteredSuites, dateLocale]);
+        let historyMap: Record<string, number> = {};
+        try {
+            const historyRaw = localStorage.getItem(EXECUTED_HISTORY_KEY);
+            historyMap = historyRaw ? (JSON.parse(historyRaw) as Record<string, number>) : {};
+        } catch {
+            historyMap = {};
+        }
+
+        const merged = currentData.map((row) => {
+            const key = `${focusedProject?.id || 'global'}:${row.dateKey}`;
+            const historic = historyMap[key];
+            if (typeof historic === 'number') {
+                const historicPct = totalCTs > 0 ? (historic / totalCTs) * 100 : 0;
+                return { ...row, realizado: Number(Math.min(100, historicPct).toFixed(1)) };
+            }
+            return row;
+        });
+
+        return merged;
+    }, [filteredDailyPlans, filteredSuites, dateLocale, focusedProject?.id]);
+
+    useEffect(() => {
+        if (!focusedProject?.id) return;
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const todayExecuted = filteredDailyPlans
+            .filter((plan) => plan.data === todayKey)
+            .reduce((acc, plan) => acc + (plan.passado || 0) + (plan.na || 0) + (plan.cancelado || 0), 0);
+
+        const key = `${focusedProject.id}:${todayKey}`;
+        let parsed: Record<string, number> = {};
+        try {
+            const raw = localStorage.getItem(EXECUTED_HISTORY_KEY);
+            parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        } catch {
+            parsed = {};
+        }
+        parsed[key] = todayExecuted;
+        localStorage.setItem(EXECUTED_HISTORY_KEY, JSON.stringify(parsed));
+    }, [focusedProject?.id, filteredDailyPlans]);
 
     const weeklyData = useMemo(() => {
         if (filteredDailyPlans.length === 0) return [];
@@ -356,7 +464,7 @@ export default function Dashboard() {
             const key = d.toISOString().slice(0, 10);
             const current = weekMap.get(key) || { total: 0, finalizados: 0, pendentes: 0 };
             current.total += p.planejado || 0;
-            const realized = (p.passado || 0) + (p.falha || 0);
+            const realized = (p.passado || 0) + (p.na || 0) + (p.cancelado || 0);
             current.finalizados += realized;
             current.pendentes += Math.max((p.planejado || 0) - realized, 0);
             weekMap.set(key, current);
@@ -468,6 +576,20 @@ export default function Dashboard() {
         ].filter((item) => item.value > 0);
     }, [metrics.criticalBugs, metrics.highBugs, metrics.totalBugs, t]);
 
+    const individualPerformanceToday = useMemo(() => {
+        const today = new Date().toISOString().slice(0, 10);
+        const totals: Record<string, number> = {};
+        filteredDailyPlans
+            .filter((plan) => plan.data === today)
+            .forEach((plan) => {
+                const owner = suiteOwnershipMap[plan.suite_id]?.editorEmail || suiteOwnershipMap[plan.suite_id]?.creatorEmail || 'Não atribuído';
+                totals[owner] = (totals[owner] || 0) + (plan.executado || 0);
+            });
+        return Object.entries(totals)
+            .map(([name, executed]) => ({ name, executed }))
+            .sort((a, b) => b.executed - a.executed);
+    }, [filteredDailyPlans, suiteOwnershipMap]);
+
     const suiteRows = useMemo(() => {
         return filteredSuites.map((suite) => {
             const suitePlans = filteredDailyPlans.filter((p) => p.suite_id === suite.id);
@@ -497,7 +619,7 @@ export default function Dashboard() {
             return {
                 suite,
                 planned,
-                executed: calc.executedForProgress,
+                executed: passed + na + canceled,
                 passed,
                 failed,
                 blocked,
@@ -619,8 +741,56 @@ export default function Dashboard() {
                 </button>
             </div>
 
-            {/* KPI + Pontos importantes */}
+            {subTab !== 'daily-status' && (
             <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">KPIs Executivos</h3>
+                    <button
+                        onClick={() => setIsEditingKpis((prev) => !prev)}
+                        className="text-[11px] px-2.5 py-1 rounded-lg border border-white/10 hover:bg-white/5 text-[var(--text-primary)] transition-all"
+                    >
+                        {isEditingKpis ? 'Concluir edição' : 'Editar KPIs'}
+                    </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+                    {kpiOrder.map((kpiKey, index) => {
+                        const kpi = topKpiMap[kpiKey as keyof typeof topKpiMap];
+                        if (!kpi) return null;
+                        const isPriorityHighlight = kpiKey === 'gap' || kpiKey === 'bugs_dev';
+                        return (
+                            <div key={kpiKey} className="relative">
+                                <ExecutiveKpiCard
+                                    label={kpi.label}
+                                    value={kpi.value}
+                                    accent={kpi.accent}
+                                    className={clsx(
+                                        "min-h-[96px] border border-white/10",
+                                        isPriorityHighlight && "ring-2 ring-orange-500/50 shadow-lg shadow-orange-500/20"
+                                    )}
+                                    numericOnly
+                                />
+                                {isEditingKpis && (
+                                    <div className="absolute top-2 right-2 flex items-center gap-1">
+                                        <button
+                                            onClick={() => moveKpi(index, -1)}
+                                            className="px-2 py-0.5 rounded bg-black/40 text-white text-xs disabled:opacity-40"
+                                            disabled={index === 0}
+                                        >
+                                            ←
+                                        </button>
+                                        <button
+                                            onClick={() => moveKpi(index, 1)}
+                                            className="px-2 py-0.5 rounded bg-black/40 text-white text-xs disabled:opacity-40"
+                                            disabled={index === kpiOrder.length - 1}
+                                        >
+                                            →
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
                 {/* Linha 1 - full width: 5 donut cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-10 gap-2">
                     <HealthExecutiveCard
@@ -641,7 +811,7 @@ export default function Dashboard() {
                     />
                     <DonutKpiCard
                         label={t('dashboard_page.defects_by_severity')}
-                        centerValue={formatInt(metrics.totalBugs, dateLocale)}
+                        centerValue={formatInt(metrics.criticalBugs + metrics.highBugs, dateLocale)}
                         data={severityDonutData}
                         accent="rose"
                         className="xl:col-span-2 min-h-[286px]"
@@ -734,8 +904,9 @@ export default function Dashboard() {
                     </div>
                 </div>
             </div>
+            )}
 
-            {/* Evolução por suíte com paginação */}
+            {subTab !== 'daily-status' && (
             <div className="glass-panel rounded-2xl p-3">
                 <div className="flex items-center justify-between mb-2">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('dashboard_page.suite_evolution')}</h3>
@@ -763,6 +934,7 @@ export default function Dashboard() {
                     <table className="w-full text-[11px]">
                         <thead>
                             <tr className="text-left text-[var(--text-secondary)] border-b border-white/10">
+                                <th className="py-2 pr-3 text-center">{t('dashboard_page.status')}</th>
                                 <th className="py-2 pr-3 min-w-[220px]">{t('dashboard_page.table_suite')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.stat_total_cts')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.stat_executed')}</th>
@@ -774,13 +946,16 @@ export default function Dashboard() {
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.kpi_in_execution_short')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.kpi_released')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.kpi_not_released_short')}</th>
-                                <th className="py-2 pr-3 text-center">{t('dashboard_page.status')}</th>
                             </tr>
                         </thead>
                         <tbody>
                             {paginatedSuiteRows.map((row) => {
                                 return (
-                                    <tr key={row.suite.id} className="border-b border-white/5">
+                                    <Fragment key={row.suite.id}>
+                                    <tr className="border-b border-white/5">
+                                        <td className="py-2 pr-3 text-center">
+                                            <StatusBadge status={row.status} />
+                                        </td>
                                         <td className="py-2 pr-3 text-[var(--text-primary)]">{row.suite.nome}</td>
                                         <td className="py-2 pr-3 text-center text-[var(--text-primary)]">{row.suite.total_cts}</td>
                                         <td className="py-2 pr-3 text-center text-[var(--text-primary)]">{row.executed}</td>
@@ -792,20 +967,28 @@ export default function Dashboard() {
                                         <td className="py-2 pr-3 text-center text-blue-400">{row.inExec}</td>
                                         <td className="py-2 pr-3 text-center text-green-400">{row.released}</td>
                                         <td className="py-2 pr-3 text-center text-indigo-400">{row.notReleased}</td>
-                                        <td className="py-2 pr-3 text-center">
-                                            <StatusBadge status={row.status} />
+                                    </tr>
+                                    <tr className="border-b border-white/10 bg-white/[0.02]">
+                                        <td colSpan={11} className="py-2 pr-3 text-[11px] text-[var(--text-secondary)]">
+                                            Replanejamentos: <strong className="text-[var(--text-primary)]">{Math.max((row.suite.versao_planejamento ?? 1) - 1, 0)}</strong>
+                                            {' '}| Planejamento em aberto:{' '}
+                                            <strong className={(row.suite.status_publicacao ?? 'published') === 'draft' ? 'text-amber-400' : 'text-emerald-400'}>
+                                                {(row.suite.status_publicacao ?? 'published') === 'draft' ? 'Sim' : 'Não'}
+                                            </strong>
                                         </td>
                                     </tr>
+                                    </Fragment>
                                 );
                             })}
                         </tbody>
                     </table>
                 </div>
             </div>
+            )}
 
-            {/* Gráficos */}
-            <ChartCard title={t('dashboard_page.chart_planned_vs_realized')}>
-                <ResponsiveContainer width="100%" height={360}>
+            {subTab !== 'daily-status' && (
+            <ChartCard title="Boca de Jacaré (Diário)">
+                <ResponsiveContainer width="100%" height={420}>
                     <AreaChart data={burnupData}>
                         <defs>
                             <linearGradient id="realizedFill" x1="0" y1="0" x2="0" y2="1">
@@ -828,7 +1011,9 @@ export default function Dashboard() {
                     </AreaChart>
                 </ResponsiveContainer>
             </ChartCard>
+            )}
 
+            {subTab === 'overview' && (
             <div className="grid grid-cols-1 gap-4">
                 <ChartCard title={t('dashboard_page.chart_weekly_evolution')}>
                     <ResponsiveContainer width="100%" height={280}>
@@ -845,7 +1030,9 @@ export default function Dashboard() {
                     </ResponsiveContainer>
                 </ChartCard>
             </div>
+            )}
 
+            {subTab !== 'daily-status' && (
             <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
                 <ChartCard title={t('dashboard_page.execution_status')}>
                     <PieWithLegend data={executionStatusPieData} totalLabel={t('common.execution')} />
@@ -863,6 +1050,39 @@ export default function Dashboard() {
                     <PieWithLegend data={bugsByCategoryData} totalLabel={t('common.bugs')} />
                 </ChartCard>
             </div>
+            )}
+            {subTab === 'daily-status' && (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <DailyStatusBoard projectId={focusedProject?.id} />
+                    <div className="glass-panel rounded-2xl p-4 border border-white/10">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2">Resumo Executivo do Dia</h3>
+                        <p className="text-xs text-[var(--text-secondary)] mb-3">
+                            Finalizado = Passed + N/A + Cancelado | % Realizado sobre o total global.
+                        </p>
+                        <ul className="list-disc pl-5 text-sm text-[var(--text-primary)] space-y-1">
+                            <li>Total de cenários: {formatInt(metrics.totalCTs, dateLocale)}</li>
+                            <li>Finalizado hoje (passado + N/A + cancelado): {formatInt(metrics.totalFinished, dateLocale)}</li>
+                            <li>Defeitos críticos: {formatInt(metrics.criticalBugs, dateLocale)}</li>
+                            <li>GAP execução: {metrics.gapPercent.toFixed(1)}%</li>
+                        </ul>
+                    </div>
+                    <div className="xl:col-span-2 glass-panel rounded-2xl p-4 border border-white/10">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] mb-3">Performance Individual (Hoje)</h3>
+                        {individualPerformanceToday.length === 0 ? (
+                            <p className="text-xs text-[var(--text-secondary)]">Sem execução registrada hoje para os integrantes.</p>
+                        ) : (
+                            <div className="space-y-2">
+                                {individualPerformanceToday.map((row) => (
+                                    <div key={row.name} className="flex items-center justify-between text-sm">
+                                        <span className="text-[var(--text-primary)] truncate">{row.name}</span>
+                                        <span className="font-semibold text-orange-400">{formatInt(row.executed, dateLocale)} CTs</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
             </div>
         </>
     );

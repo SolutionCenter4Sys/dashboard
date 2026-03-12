@@ -66,7 +66,7 @@ export function ProjectSelectionPanel({
     return createPortal(
         <div
             ref={panelRef}
-            className="project-filter-panel fixed w-[500px] border border-[var(--card-border)] rounded-2xl shadow-2xl z-[2147483600]"
+            className="project-filter-panel fixed w-[500px] border border-[var(--card-border)] rounded-2xl shadow-2xl z-[85]"
             style={{ top: panelPos.top, left: panelPos.left }}
         >
             <div className="project-filter-panel__header p-5 border-b border-[var(--card-border)] flex items-center justify-between">

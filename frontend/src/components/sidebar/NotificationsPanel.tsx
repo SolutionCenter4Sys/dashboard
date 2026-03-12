@@ -61,14 +61,8 @@ export function NotificationsPanel({
 
     return createPortal(
         <>
-            <button
-                type="button"
-                aria-label={t('sidebar.close_notifications')}
-                className="fixed inset-0 z-[2147483646] bg-transparent cursor-default"
-                onClick={onClose}
-            />
             <div className={clsx(
-                "fixed z-[2147483647] bottom-24 w-[min(92vw,32rem)] rounded-2xl border border-[var(--card-border)] bg-[var(--background)] shadow-2xl",
+                "fixed z-[90] bottom-24 w-[min(92vw,32rem)] rounded-2xl border border-[var(--card-border)] bg-[var(--background)] shadow-2xl",
                 isCollapsed ? "left-24" : "left-[19rem]"
             )}>
                 <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--card-border)]">

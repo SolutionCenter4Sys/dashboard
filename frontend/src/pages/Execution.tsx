@@ -22,6 +22,7 @@ import { exportToPDF } from '../services/ExportService';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { useNotifications } from '../contexts/NotificationContext';
 import { QuickBugModal } from '../components/execution/QuickBugModal';
+import { PopupInputField } from '../components/ui/PopupInputField';
 
 interface ExecutionProps {
     onOpenBugsTab?: () => void;
@@ -331,7 +332,7 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
         | 'liberado'
         | 'nao_liberado';
 
-    const StatusInput = ({ label, field, tabIndex }: { label: string, field: DailyPlanNumericField, tabIndex: number }) => {
+    const StatusInput = ({ label, field }: { label: string, field: DailyPlanNumericField }) => {
         const isCritical = field === 'falha' || field === 'bloqueado';
         const value = plan?.[field] || 0;
 
@@ -353,22 +354,14 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                         </span>
                     )}
                 </label>
-                <input
+                <PopupInputField
+                    label={label}
                     type="number"
-                    min="0"
-                    tabIndex={tabIndex}
-                    className={clsx(
-                        "bg-white dark:bg-white/5 border-2 rounded-lg p-3 text-2xl font-bold text-center",
-                        "focus:outline-none focus:ring-2 focus:ring-opacity-50 transition-all shadow-inner",
-                        isCritical && value > 0 
-                            ? "text-orange-600 dark:text-orange-400 border-orange-300 dark:border-orange-500/30 focus:ring-orange-500 focus:border-orange-500" 
-                            : "text-[var(--text-primary)] border-gray-200 dark:border-white/10 focus:ring-blue-500 focus:border-blue-500"
-                    )}
-                    value={value === 0 ? '' : value}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => setPlan(prev => prev ? ({
+                    min={0}
+                    value={value}
+                    onChange={(raw) => setPlan(prev => prev ? ({
                         ...prev,
-                        [field]: parseInt(e.target.value) || 0
+                        [field]: parseInt(raw) || 0
                     }) : null)}
                 />
             </div>
@@ -409,16 +402,18 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                         </button>
 
                         {/* Native Date Picker Styled */}
-                        <div className="relative group shrink-0">
+                        <div className="relative group shrink-0 min-w-[220px]">
                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <Calendar size={18} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors" />
                             </div>
-                            <input
-                                type="date"
-                                className="bg-black/20 border border-white/10 text-[var(--text-primary)] text-sm rounded-xl pl-10 pr-4 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
-                                value={activeDate}
-                                onChange={(e) => setActiveDate(e.target.value)}
-                            />
+                            <div className="pl-7">
+                                <PopupInputField
+                                    label={t('execution_page.date') || 'Data'}
+                                    type="date"
+                                    value={activeDate}
+                                    onChange={setActiveDate}
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -593,18 +588,14 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                     <label className="text-xs font-bold text-[var(--text-secondary)] tracking-wide mb-2 block uppercase">
                                         {t('execution_page.total_executed')}
                                     </label>
-                                    <input
+                                    <PopupInputField
+                                        label={t('execution_page.total_executed')}
                                         type="number"
-                                        min="0"
-                                        tabIndex={1}
-                                        autoFocus
-                                        className="w-full bg-white dark:bg-white/5 border-2 border-[var(--input-border)] dark:border-white/10 rounded-xl px-5 py-4 text-3xl font-bold text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all shadow-sm"
-                                        value={plan.executado || ''}
-                                        placeholder="0"
-                                        onFocus={(e) => e.target.select()}
-                                        onChange={(e) => setPlan(prev => prev ? ({
+                                        min={0}
+                                        value={plan.executado}
+                                        onChange={(raw) => setPlan(prev => prev ? ({
                                             ...prev,
-                                            executado: parseInt(e.target.value) || 0
+                                            executado: parseInt(raw) || 0
                                         }) : null)}
                                     />
                                 </div>
@@ -624,14 +615,14 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
 
                             {/* Status Cards - Grid com melhor espaçamento */}
                             <div className="grid grid-cols-4 gap-4">
-                                <StatusInput label={t('execution_page.status_pass')} field="passado" tabIndex={2} />
-                                <StatusInput label={t('execution_page.status_fail')} field="falha" tabIndex={3} />
-                                <StatusInput label={t('execution_page.status_blocked')} field="bloqueado" tabIndex={4} />
-                                <StatusInput label={t('execution_page.status_na')} field="na" tabIndex={5} />
-                                <StatusInput label={t('execution_page.status_canceled')} field="cancelado" tabIndex={6} />
-                                <StatusInput label={t('execution_page.in_execution')} field="em_execucao" tabIndex={7} />
-                                <StatusInput label={t('execution_page.released')} field="liberado" tabIndex={8} />
-                                <StatusInput label={t('execution_page.not_released')} field="nao_liberado" tabIndex={9} />
+                                <StatusInput label={t('execution_page.status_pass')} field="passado" />
+                                <StatusInput label={t('execution_page.status_fail')} field="falha" />
+                                <StatusInput label={t('execution_page.status_blocked')} field="bloqueado" />
+                                <StatusInput label={t('execution_page.status_na')} field="na" />
+                                <StatusInput label={t('execution_page.status_canceled')} field="cancelado" />
+                                <StatusInput label={t('execution_page.in_execution')} field="em_execucao" />
+                                <StatusInput label={t('execution_page.released')} field="liberado" />
+                                <StatusInput label={t('execution_page.not_released')} field="nao_liberado" />
                             </div>
 
                             {/* Botão Salvar - Estilo mais profissional */}

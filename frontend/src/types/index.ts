@@ -23,6 +23,9 @@ export type TestSuite = {
   data_inicio: string; // ISO Date
   data_fim: string; // ISO Date
   status: 'Planejamento' | 'Não Iniciado' | 'Em Progresso' | 'Concluído' | string;
+  status_publicacao?: 'draft' | 'published';
+  publicado_em?: string | null;
+  versao_planejamento?: number;
 };
 
 export type DailyPlan = {

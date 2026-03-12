@@ -1,6 +1,24 @@
 import type { Bug, BugSeverity, BugPriority, BugStatus } from '../types';
 
 export class ImportService {
+    static async parseSpreadsheet(file: File): Promise<Record<string, string>[]> {
+        const XLSX = await import('xlsx');
+        const arrayBuffer = await file.arrayBuffer();
+        const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) return [];
+        const sheet = workbook.Sheets[firstSheet];
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+        return rows.map((row) => {
+            const normalized: Record<string, string> = {};
+            Object.entries(row).forEach(([key, value]) => {
+                normalized[key.trim().toLowerCase()] = String(value ?? '').trim();
+            });
+            return normalized;
+        });
+    }
+
     static parseCSV(csvText: string): Record<string, string>[] {
         // Detect separator
         const linesRaw = csvText.split(/\r?\n/).filter(line => line.trim() !== '');

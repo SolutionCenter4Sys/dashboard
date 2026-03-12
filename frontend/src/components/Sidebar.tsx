@@ -22,7 +22,7 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { NotificationsPanel } from './sidebar/NotificationsPanel';
 import { COMPANY_DARK_LOGO_SRC, COMPANY_LIGHT_LOGO_SRC } from './sidebar/logoConstants';
 
-export type Tab = 'dashboard' | 'projects' | 'planning' | 'execution' | 'bugs' | 'admin-users';
+export type Tab = 'dashboard' | 'projects' | 'planning' | 'execution' | 'bugs' | 'impacts' | 'admin-users';
 
 interface SidebarProps {
     activeTab: Tab;
@@ -67,6 +67,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                 { id: 'planning', icon: ClipboardList, label: t('common.management') },
                 { id: 'execution', icon: PlayCircle, label: t('common.execution') },
                 { id: 'bugs', icon: Bug, label: t('common.bugs') },
+                { id: 'impacts', icon: Bug, label: 'Gestão de Impactos' },
             ],
         },
         {

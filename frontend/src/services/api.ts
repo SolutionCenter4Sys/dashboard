@@ -3,14 +3,10 @@
  * Todas as chamadas que antes usavam supabaseAdmin ou VITE_RESEND_API_KEY
  * agora passam por este módulo, que injeta automaticamente o Bearer token.
  *
- * Quando VITE_USE_MOCK=true, todas as funções delegam para mockApi.ts
- * sem fazer chamadas HTTP reais.
+ * Este módulo sempre faz chamadas HTTP reais (sem mock).
  */
 
 import { supabase } from '../supabase';
-import * as mockApi from '../lib/mock/mockApi';
-
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? 'http://localhost:3001';
 
@@ -83,7 +79,6 @@ export async function apiForgotPassword(params: {
   dashboardUrl: string;
   masterAdminEmail?: string;
 }): Promise<{ success: boolean; error?: string }> {
-  if (USE_MOCK) return mockApi.apiForgotPassword(params);
   try {
     const response = await fetch(`${BACKEND_URL}/api/admin/forgot-password`, {
       method: 'POST',
@@ -115,7 +110,6 @@ export async function apiCreateUser(
   email: string,
   role: 'Admin' | 'Supervisor' | 'User QA'
 ): Promise<CreateUserResult> {
-  if (USE_MOCK) return mockApi.apiCreateUser(email, role);
   return request<CreateUserResult>('POST', '/api/admin/users', { email, role });
 }
 
@@ -132,7 +126,6 @@ export async function apiUpdateUser(
     resetPassword?: boolean;
   }
 ): Promise<UpdateUserResult> {
-  if (USE_MOCK) return mockApi.apiUpdateUser(userId, payload);
   return request<UpdateUserResult>('PATCH', `/api/admin/users/${userId}`, payload);
 }
 
@@ -140,7 +133,6 @@ export async function apiUpdateUser(
  * Deleta um usuário permanentemente.
  */
 export async function apiDeleteUser(userId: string, userEmail: string): Promise<void> {
-  if (USE_MOCK) return mockApi.apiDeleteUser(userId, userEmail);
   await request<{ success: boolean }>('DELETE', `/api/admin/users/${userId}`, { userEmail });
 }
 
@@ -148,7 +140,6 @@ export async function apiDeleteUser(userId: string, userEmail: string): Promise<
  * Lista usuários com acesso a um projeto específico.
  */
 export async function apiGetProjectUsers(projectId: string): Promise<AdminUser[]> {
-  if (USE_MOCK) return mockApi.apiGetProjectUsers(projectId);
   return request<AdminUser[]>('GET', `/api/admin/projects/${projectId}/users`);
 }
 
@@ -165,7 +156,6 @@ export async function apiSendWelcomeEmail(params: {
   createdBy?: string;
   dashboardUrl: string;
 }): Promise<{ success: boolean; error?: string }> {
-  if (USE_MOCK) return mockApi.apiSendWelcomeEmail(params);
   try {
     await request<{ success: boolean }>('POST', '/api/email/welcome', params);
     return { success: true };
@@ -187,7 +177,6 @@ export async function apiSendTemporaryPasswordEmail(params: {
   requestedBy?: string;
   isAdminCopy?: boolean;
 }): Promise<{ success: boolean; error?: string }> {
-  if (USE_MOCK) return mockApi.apiSendTemporaryPasswordEmail({ to: params.to, password: params.password });
   try {
     await request<{ success: boolean }>('POST', '/api/email/temp-password', params);
     return { success: true };
@@ -203,6 +192,5 @@ export async function apiSendTemporaryPasswordEmail(params: {
  * Estende projetos concluídos para mais 2 meses com fase 'Execução'.
  */
 export async function apiExtendConcludedProjects(): Promise<ExtendProjectsResult> {
-  if (USE_MOCK) return mockApi.apiExtendConcludedProjects();
   return request<ExtendProjectsResult>('POST', '/api/business/projects/extend-concluded');
 }

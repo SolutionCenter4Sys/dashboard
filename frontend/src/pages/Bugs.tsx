@@ -44,7 +44,11 @@ const COLORS = {
     }
 };
 
-export default function Bugs() {
+interface BugsProps {
+    mode?: 'bugs' | 'impacts';
+}
+
+export default function Bugs({ mode = 'bugs' }: BugsProps) {
     const { t } = useTranslation();
     const { activeProjectId, bugs, deleteBug, projects, suites } = useData();
     const { profile } = useAuth();
@@ -230,7 +234,9 @@ export default function Bugs() {
         <div id="bugs-content" className="flex flex-col gap-6 h-full relative px-4 py-6">
             <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0 min-w-0">
                 <div className="min-w-0">
-                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">{t('bugs_page.title')}</h1>
+                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">
+                        {mode === 'impacts' ? 'Gestão de Impactos' : t('bugs_page.title')}
+                    </h1>
                     <p className="text-sm text-[var(--text-secondary)] truncate" title={`${activeProject?.nome_projeto || ''} • ${projectBugs.length} ${t('dashboard_page.stat_defects') || 'Defeitos'}`}>
                         {activeProject?.nome_projeto} • {projectBugs.length} {t('dashboard_page.stat_defects') || 'Defeitos'}
                     </p>
@@ -272,6 +278,14 @@ export default function Bugs() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-5 gap-6 shrink-0">
+                {mode === 'impacts' && (
+                    <div className="glass-panel p-4 rounded-2xl border border-orange-500/30 bg-orange-500/10 flex items-center justify-between">
+                        <div className="flex flex-col gap-1">
+                            <span className="text-[10px] font-semibold text-orange-300 tracking-wide">BUGS TOTAIS</span>
+                            <span className="text-2xl font-black text-orange-400">{projectBugs.length}</span>
+                        </div>
+                    </div>
+                )}
                 <div className="glass-panel p-4 rounded-2xl border border-white/5 flex items-center justify-between">
                     <div className="flex flex-col gap-1">
                         <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide">{t('bugs_page.mttr_average')}</span>

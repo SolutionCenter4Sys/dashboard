@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, Fragment } from 'react';
 import { Plus, AlertTriangle, FileText, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { useData } from '../contexts/DataContext';
 import { format, parseISO } from 'date-fns';
@@ -10,8 +10,24 @@ import { getSuiteOwnership, upsertSuiteOwnership } from '../utils/qaInputs';
 import { exportToPDF } from '../services/ExportService';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { PlanningEditor } from '../components/management/PlanningEditor';
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
+import { ImportService } from '../services/ImportService';
+import { supabase } from '../supabase';
+import { PopupInputField } from '../components/ui/PopupInputField';
 
-export default function Management() {
+interface ManagementProps {
+    subTab?: string;
+}
+
+interface WaitingTimelineRow {
+    suite_id: string;
+    projeto_id: string;
+    suite_nome: string;
+    status_publicacao: 'draft' | 'published' | string;
+    versao_planejamento: number;
+}
+
+export default function Management({ subTab = 'overview' }: ManagementProps) {
     const { profile } = useAuth();
     const { suites, addSuite, updateSuite, deleteSuite, saveDailyPlans, dailyPlans, activeProjectId, projects } = useData();
     const { addNotification } = useNotifications();
@@ -32,10 +48,22 @@ export default function Management() {
     const [showDistribution, setShowDistribution] = useState(false);
     const [isPlanningEditorOpen, setIsPlanningEditorOpen] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
+    const [capacidadeDia, setCapacidadeDia] = useState<number>(0);
+    const [metaReteste, setMetaReteste] = useState<number>(1.6);
+    const [processarCapacidade, setProcessarCapacidade] = useState<number>(1);
+    const [importPreviewCount, setImportPreviewCount] = useState<number>(0);
+    const [waitingTimeline, setWaitingTimeline] = useState<WaitingTimelineRow[]>([]);
+    const spreadsheetInputRef = useRef<HTMLInputElement>(null);
     const SUITES_PER_PAGE = 10;
 
     // Active project and client info
     const activeProject = projects.find(p => p.id === activeProjectId);
+    const isPublished = (suite: TestSuite) => (suite.status_publicacao ?? 'published') === 'published';
+    const isDraft = (suite: TestSuite) => (suite.status_publicacao ?? 'draft') === 'draft';
+    const metaDiariaComReteste = useMemo(
+        () => (processarCapacidade === 1 ? (metaReteste > 0 ? capacidadeDia / metaReteste : capacidadeDia) : 0),
+        [capacidadeDia, metaReteste, processarCapacidade]
+    );
 
     // Load Suite Data on Selection
     useEffect(() => {
@@ -68,6 +96,42 @@ export default function Management() {
         }
     }, [selectedSuiteId, suites, dailyPlans, t]);
 
+    useEffect(() => {
+        const loadTeamConfig = async () => {
+            if (!activeProjectId || !supabase) return;
+            const { data } = await supabase
+                .from('configuracao_time')
+                .select('processar_capacidade, capacidade_dia, meta_reteste')
+                .eq('projeto_id', activeProjectId)
+                .maybeSingle();
+            if (data) {
+                setProcessarCapacidade(Number(data.processar_capacidade ?? 1));
+                setCapacidadeDia(Number(data.capacidade_dia || 0));
+                setMetaReteste(Number(data.meta_reteste || 1.6));
+            } else {
+                setProcessarCapacidade(1);
+                setCapacidadeDia(0);
+                setMetaReteste(1.6);
+            }
+        };
+        void loadTeamConfig();
+    }, [activeProjectId]);
+
+    useEffect(() => {
+        const loadWaitingTimeline = async () => {
+            if (!activeProjectId || !supabase) {
+                setWaitingTimeline([]);
+                return;
+            }
+            const { data } = await supabase
+                .from('vw_timeline_espera')
+                .select('*')
+                .eq('projeto_id', activeProjectId);
+            setWaitingTimeline((data ?? []) as WaitingTimelineRow[]);
+        };
+        void loadWaitingTimeline();
+    }, [activeProjectId, suites]);
+
     const handleCreateNew = () => {
         setSelectedSuiteId(null);
         setIsPlanningEditorOpen(true);
@@ -88,6 +152,49 @@ export default function Management() {
         if (selectedSuiteId === suiteId) {
             setSelectedSuiteId(null);
             setIsPlanningEditorOpen(false);
+        }
+    };
+
+    const saveTeamConfig = async () => {
+        if (!activeProjectId || !supabase) return;
+        const payload = {
+            projeto_id: activeProjectId,
+            processar_capacidade: processarCapacidade === 1 ? 1 : 0,
+            capacidade_dia: capacidadeDia,
+            meta_reteste: metaReteste,
+        };
+        const { error } = await supabase.from('configuracao_time').upsert(payload, { onConflict: 'projeto_id' });
+        if (error) {
+            alert(`Erro ao salvar capacidade do time: ${error.message}`);
+            return;
+        }
+        alert('Configuração de capacidade salva.');
+    };
+
+    const handleImportPlanningSpreadsheet = async (file: File) => {
+        try {
+            const rows = await ImportService.parseSpreadsheet(file);
+            setImportPreviewCount(rows.length);
+            if (rows.length === 0) {
+                alert('Planilha vazia ou sem linhas de dados.');
+                return;
+            }
+
+            const sample = rows[0] || {};
+            const keys = Object.keys(sample);
+            const countKey = keys.find((k) =>
+                ['ct', 'cenario', 'cenário', 'total', 'quantidade'].some((kw) => k.includes(kw))
+            );
+            const totalFromColumn = countKey
+                ? rows.reduce((acc, row) => acc + (Number(row[countKey] || 0) || 0), 0)
+                : 0;
+
+            const total = totalFromColumn > 0 ? totalFromColumn : rows.length;
+            setFormData((prev) => ({ ...prev, total_cts: total }));
+            alert(`Planilha importada. Total sugerido para planejamento: ${total} CTs.`);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            alert(`Erro ao importar planilha: ${message}`);
         }
     };
 
@@ -129,9 +236,15 @@ export default function Management() {
             return;
         }
         
-        // Calcular CTs por dia
-        const ctsPorDia = Math.floor(totalCTs / diasUteis);
+        // Calcular CTs por dia (meta diária com margem de reteste quando configurada)
+        const ctsPorDiaBase = Math.floor(totalCTs / diasUteis);
         const remainder = totalCTs % diasUteis;
+        const metaDiariaArredondada = processarCapacidade === 1
+            ? Math.max(0, Math.floor(metaDiariaComReteste))
+            : 0;
+        if (processarCapacidade === 1 && metaDiariaArredondada > 0 && ctsPorDiaBase > metaDiariaArredondada) {
+            alert(`⚠️ Risco de capacidade: necessidade média ${ctsPorDiaBase} CT/dia > meta com reteste ${metaDiariaArredondada} CT/dia.`);
+        }
         
         // Criar planos para todos os dias úteis
         const newDistribution: DailyPlan[] = [];
@@ -145,7 +258,7 @@ export default function Management() {
             if (dayOfWeek !== 0 && dayOfWeek !== 6) {
                 const dateStr = format(current, 'yyyy-MM-dd');
                 // Distribuir o restante nos últimos dias
-                const amount = dayIndex < remainder ? ctsPorDia + 1 : ctsPorDia;
+                const amount = dayIndex < remainder ? ctsPorDiaBase + 1 : ctsPorDiaBase;
                 
                 // Verificar se já existe plano para esta data
                 const existingPlan = distribution.find(p => p.data === dateStr);
@@ -217,6 +330,8 @@ export default function Management() {
             data_inicio: formData.data_inicio || new Date().toISOString().split('T')[0],
             data_fim: formData.data_fim || new Date().toISOString().split('T')[0],
             status: dbStatus,
+            status_publicacao: selectedSuiteId ? (formData.status_publicacao ?? 'draft') : 'draft',
+            publicado_em: selectedSuiteId ? (formData.publicado_em ?? null) : null,
             projeto_id: activeProjectId,
         };
 
@@ -282,6 +397,16 @@ export default function Management() {
             alert(t('management_page.saved_success'));
     };
 
+    const handlePublishSuite = async (suite: TestSuite) => {
+        if (!window.confirm(`Publicar o planejamento da suíte "${suite.nome}"?`)) return;
+        await updateSuite({
+            ...suite,
+            status_publicacao: 'published',
+            publicado_em: new Date().toISOString(),
+        });
+        alert('Planejamento publicado com sucesso.');
+    };
+
     // VALIDAÇÃO: Verifica se o total redistribuído corresponde ao esperado
     // Se existem CTs executados, valida contra o total executado
     // Caso contrário, valida contra o total_cts planejado
@@ -305,9 +430,17 @@ export default function Management() {
         return true;
     });
 
+    const displayedSuites = filteredSuites.filter((suite) => {
+        if (subTab === 'draft') return isDraft(suite);
+        if (subTab === 'overview') return isPublished(suite);
+        return true;
+    });
+
+    const readySuites = displayedSuites.filter((suite) => Boolean(suite.data_inicio && suite.data_fim));
+
     // Paginação
-    const totalPages = Math.max(1, Math.ceil(filteredSuites.length / SUITES_PER_PAGE));
-    const paginatedSuites = filteredSuites.slice(
+    const totalPages = Math.max(1, Math.ceil(readySuites.length / SUITES_PER_PAGE));
+    const paginatedSuites = readySuites.slice(
         (currentPage - 1) * SUITES_PER_PAGE,
         currentPage * SUITES_PER_PAGE
     );
@@ -343,7 +476,7 @@ export default function Management() {
             return isLegacyAutoInitialized ? 0 : executed;
         };
 
-        return filteredSuites.reduce((acc, suite) => {
+        return readySuites.reduce((acc, suite) => {
             const plans = dailyPlans.filter((p) => p.suite_id === suite.id);
             acc[suite.id] = {
                 planned: plans.reduce((sum, p) => sum + (p.planejado || 0), 0),
@@ -360,7 +493,27 @@ export default function Management() {
             failed: number;
             blocked: number;
         }>);
-    }, [filteredSuites, dailyPlans]);
+    }, [readySuites, dailyPlans]);
+
+    const timelineData = useMemo(() => {
+        const byDay = new Map<string, { planejado: number; finalizado: number }>();
+        dailyPlans
+            .filter((plan) => displayedSuites.some((suite) => suite.id === plan.suite_id))
+            .forEach((plan) => {
+                const row = byDay.get(plan.data) || { planejado: 0, finalizado: 0 };
+                row.planejado += plan.planejado || 0;
+                row.finalizado += (plan.passado || 0) + (plan.na || 0) + (plan.cancelado || 0);
+                byDay.set(plan.data, row);
+            });
+
+        return Array.from(byDay.entries())
+            .sort(([a], [b]) => new Date(a).getTime() - new Date(b).getTime())
+            .map(([date, values]) => ({
+                dia: format(parseISO(date), 'dd/MM'),
+                planejado: values.planejado,
+                finalizado: values.finalizado,
+            }));
+    }, [dailyPlans, displayedSuites]);
 
     // Reset page quando filtros mudam
     useEffect(() => {
@@ -443,13 +596,88 @@ export default function Management() {
                 onHideDistribution={() => setShowDistribution(false)}
             />
 
+            {subTab === 'draft' && (
+                <div className="glass-panel p-4 rounded-xl border border-white/10 grid grid-cols-1 xl:grid-cols-3 gap-4">
+                    <div className="xl:col-span-2">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2">Pré-planejamento por Capacidade</h3>
+                        <p className="text-xs text-[var(--text-secondary)] mb-3">
+                            Importe um Excel/CSV para sugerir o esforço diário com base na capacidade do time e margem de reteste.
+                        </p>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <PopupInputField
+                                label="Processar capacidade (1=sim, 0=não)"
+                                type="number"
+                                min={0}
+                                step={1}
+                                value={processarCapacidade}
+                                onChange={(value) => setProcessarCapacidade(Number(value) === 1 ? 1 : 0)}
+                            />
+                            <PopupInputField
+                                label="Capacidade/dia"
+                                type="number"
+                                min={0}
+                                value={capacidadeDia}
+                                onChange={(value) => setCapacidadeDia(Number(value) || 0)}
+                            />
+                            <PopupInputField
+                                label="Meta reteste (fator)"
+                                type="number"
+                                min={0.1}
+                                step={0.1}
+                                value={metaReteste}
+                                onChange={(value) => setMetaReteste(Number(value) || 1.6)}
+                            />
+                            <button
+                                onClick={() => { void saveTeamConfig(); }}
+                                className="ui-btn-primary px-3 py-2 rounded-md text-xs"
+                            >
+                                Salvar capacidade
+                            </button>
+                        </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                        <label className="text-xs text-[var(--text-secondary)]">Importar planilha (xlsx/csv)</label>
+                        <input
+                            ref={spreadsheetInputRef}
+                            type="file"
+                            accept=".xlsx,.xls,.csv"
+                            onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) void handleImportPlanningSpreadsheet(file);
+                            }}
+                            className="hidden"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => spreadsheetInputRef.current?.click()}
+                            className="px-3 py-2 rounded-md border border-white/20 bg-white/5 hover:bg-white/10 text-xs text-[var(--text-primary)] text-left"
+                        >
+                            Selecionar arquivo em pop-up
+                        </button>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                            Linhas importadas: <strong className="text-[var(--text-primary)]">{importPreviewCount}</strong>
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                            Meta diária com reteste: <strong className="text-orange-400">{metaDiariaComReteste.toFixed(1)} CT/dia</strong>
+                            {processarCapacidade === 0 && <span className="ml-2 text-amber-400">(ignorada porque Processar=0)</span>}
+                        </p>
+                        <button
+                            onClick={handleRedistribute}
+                            className="px-3 py-2 rounded-md bg-orange-500/20 text-orange-300 border border-orange-500/30 text-xs font-semibold"
+                        >
+                            Sugerir esforço diário
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div className="glass-panel p-4 rounded-xl flex flex-col gap-4">
                 <div className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
                         <h3 className="font-semibold text-lg tracking-tight">{t('management_page.suites_list')}</h3>
-                        {filteredSuites.length > 0 && (
+                        {readySuites.length > 0 && (
                             <span className="text-xs bg-blue-500/10 text-blue-400 px-2 py-1 rounded-full border border-blue-500/20">
-                                {filteredSuites.length} {filteredSuites.length === 1 ? 'suíte' : 'suítes'}
+                                {readySuites.length} {readySuites.length === 1 ? 'suíte' : 'suítes'}
                             </span>
                         )}
                     </div>
@@ -472,10 +700,26 @@ export default function Management() {
                 ) : (
                     <>
                         <div className="overflow-x-auto">
-                            {filteredSuites.length === 0 ? (
+                            {subTab === 'timeline' ? (
+                                <div className="h-[360px]">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <LineChart data={timelineData}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="var(--sidebar-border)" />
+                                            <XAxis dataKey="dia" stroke="var(--text-secondary)" />
+                                            <YAxis stroke="var(--text-secondary)" />
+                                            <Tooltip />
+                                            <Legend />
+                                            <Line type="monotone" dataKey="planejado" name="Planejado por dia" stroke="#64748b" strokeWidth={2} />
+                                            <Line type="monotone" dataKey="finalizado" name="Finalizado por dia" stroke="#FF5C00" strokeWidth={3} />
+                                        </LineChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            ) : readySuites.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center text-center p-8 gap-4 opacity-50">
                                     <p className="text-sm text-[var(--text-secondary)]">
-                                        {t('management_page.no_suite_found_for_project')}
+                                        {subTab === 'draft'
+                                            ? 'Nenhum pré-planejamento em rascunho encontrado para este projeto.'
+                                            : t('management_page.no_suite_found_for_project')}
                                     </p>
                                 </div>
                             ) : (
@@ -485,29 +729,29 @@ export default function Management() {
                                             <th className="px-4 py-3 font-medium">Suíte de Teste</th>
                                             <th className="px-4 py-3 font-medium text-center">Período</th>
                                             <th className="px-4 py-3 font-medium text-center">Total CTs</th>
-                                            <th className="px-4 py-3 font-medium text-center">Planejado</th>
                                             <th className="px-4 py-3 font-medium text-center">Executado</th>
                                             <th className="px-4 py-3 font-medium text-center">Passado</th>
                                             <th className="px-4 py-3 font-medium text-center">Falha</th>
                                             <th className="px-4 py-3 font-medium text-center">Bloq</th>
                                             <th className="px-4 py-3 font-medium text-center">Status</th>
+                                            <th className="px-4 py-3 font-medium text-center">Publicação</th>
                                             <th className="px-4 py-3 font-medium text-center">Ações</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-white/5">
                                         {paginatedSuites.map((suite) => (
-                                            <tr key={suite.id} className="transition-all group hover:bg-white/5">
+                                            <Fragment key={suite.id}>
+                                            <tr className="transition-all group hover:bg-white/5">
                                                 <td className="px-4 py-3">
                                                     <span className="font-bold text-sm text-[var(--text-primary)]">{suite.nome}</span>
                                                 </td>
                                                 <td className="px-4 py-3 text-center text-[10px] text-[var(--text-secondary)]">
-                                                    {format(new Date(suite.data_inicio), 'dd/MM')} - {format(new Date(suite.data_fim), 'dd/MM')}
+                                                    {suite.data_inicio && suite.data_fim
+                                                        ? `${format(new Date(suite.data_inicio), 'dd/MM')} - ${format(new Date(suite.data_fim), 'dd/MM')}`
+                                                        : 'Timeline de Espera'}
                                                 </td>
                                                 <td className="px-4 py-3 text-center font-bold text-[var(--text-primary)]">
                                                     {suite.total_cts}
-                                                </td>
-                                                <td className="px-4 py-3 text-center font-semibold text-[var(--text-primary)]">
-                                                    {suiteTotals[suite.id]?.planned ?? 0}
                                                 </td>
                                                 <td className="px-4 py-3 text-center font-semibold text-[var(--text-primary)]">
                                                     {suiteTotals[suite.id]?.executed ?? 0}
@@ -527,7 +771,25 @@ export default function Management() {
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
+                                                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
+                                                        isPublished(suite)
+                                                            ? 'bg-emerald-500/20 text-emerald-400'
+                                                            : 'bg-amber-500/20 text-amber-400'
+                                                    }`}>
+                                                        {isPublished(suite) ? 'Publicado' : 'Rascunho'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 text-center">
                                                     <div className="flex items-center justify-center gap-2">
+                                                        {isDraft(suite) && (
+                                                            <button
+                                                                onClick={() => { void handlePublishSuite(suite); }}
+                                                                className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all"
+                                                                title="Publicar planejamento"
+                                                            >
+                                                                Publicar
+                                                            </button>
+                                                        )}
                                                         <button
                                                             onClick={() => handleEditSuite(suite.id)}
                                                             className="p-2 rounded-xl bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white transition-all"
@@ -545,11 +807,36 @@ export default function Management() {
                                                     </div>
                                                 </td>
                                             </tr>
+                                            <tr className="bg-white/[0.02] border-b border-white/5">
+                                                <td colSpan={10} className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">
+                                                    Replanejamentos: <strong className="text-[var(--text-primary)]">{Math.max((suite.versao_planejamento ?? 1) - 1, 0)}</strong>
+                                                    {' '}| Planejamento em aberto:{' '}
+                                                    <strong className={isDraft(suite) ? 'text-amber-400' : 'text-emerald-400'}>
+                                                        {isDraft(suite) ? 'Sim' : 'Não'}
+                                                    </strong>
+                                                </td>
+                                            </tr>
+                                            </Fragment>
                                         ))}
                                     </tbody>
                                 </table>
                             )}
                         </div>
+
+                        {(subTab === 'timeline' || subTab === 'overview') && waitingTimeline.length > 0 && (
+                            <div className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+                                <h4 className="text-sm font-semibold text-amber-300 mb-2">Timeline de Espera</h4>
+                                <div className="space-y-1">
+                                    {waitingTimeline.map((row) => (
+                                        <div key={row.suite_id} className="text-xs text-[var(--text-secondary)]">
+                                            <span className="text-[var(--text-primary)] font-semibold">{row.suite_nome}</span>
+                                            {' '}• Versão {row.versao_planejamento}
+                                            {' '}• {row.status_publicacao === 'draft' ? 'Rascunho' : 'Publicado'}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Paginação */}
                         {totalPages > 1 && (

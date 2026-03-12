@@ -44,8 +44,6 @@ function storeSession(session: MockSession | null): void {
 
 // ─── Query Builder ───────────────────────────────────────────────────────────
 
-type SupabaseResult<T> = Promise<{ data: T | null; error: { message: string } | null }>;
-
 type Operation = 'select' | 'insert' | 'upsert' | 'update' | 'delete';
 
 interface Filter {

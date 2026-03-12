@@ -4,6 +4,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { useAuth } from './contexts/AuthContext';
 import { Sidebar, type Tab } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { SecondaryNav, type SecondaryTabItem } from './components/SecondaryNav';
 import { AccessibilityWidget } from './components/ui/AccessibilityWidget';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +25,43 @@ function AppContent() {
   const { t } = useTranslation();
   const { user, profile, loading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const [secondaryTabByPrimary, setSecondaryTabByPrimary] = useState<Record<Tab, string>>({
+    dashboard: 'overview',
+    projects: 'portfolio',
+    planning: 'overview',
+    execution: 'overview',
+    bugs: 'overview',
+    impacts: 'overview',
+    'admin-users': 'users',
+  });
+  const secondaryItemsByPrimary: Record<Tab, SecondaryTabItem[]> = {
+    dashboard: [
+      { id: 'overview', label: 'Quadro Geral' },
+      { id: 'evolution', label: 'Evoluções' },
+      { id: 'daily-status', label: 'Status do Dia' },
+    ],
+    projects: [{ id: 'portfolio', label: 'Portfólio' }],
+    planning: [
+      { id: 'overview', label: 'Quadro Geral' },
+      { id: 'timeline', label: 'Timeline de Execução' },
+      { id: 'draft', label: 'Pré-Planejamento (Rascunho)' },
+    ],
+    execution: [{ id: 'overview', label: 'Execução' }],
+    bugs: [{ id: 'overview', label: 'Bugs' }],
+    impacts: [{ id: 'overview', label: 'Gestão de Impactos' }],
+    'admin-users': [{ id: 'users', label: 'Usuários' }],
+  };
+
+  const activeSecondaryItems = secondaryItemsByPrimary[activeTab];
+  const activeSecondaryTab = secondaryTabByPrimary[activeTab] ?? activeSecondaryItems[0]?.id ?? '';
+
+  const handleSecondaryTabChange = (tabId: string) => {
+    setSecondaryTabByPrimary((prev) => ({
+      ...prev,
+      [activeTab]: tabId,
+    }));
+  };
+
   const { setViewMode } = useData();
 
   const needsPasswordChange = usePasswordChangeGuard(user, profile);
@@ -84,15 +122,21 @@ function AppContent() {
 
         <div className="relative z-10">
           <TopBar />
+          <SecondaryNav
+            items={activeSecondaryItems}
+            activeId={activeSecondaryTab}
+            onChange={handleSecondaryTabChange}
+          />
         </div>
 
         <div className="relative z-10 flex-1 px-6 pb-6 pt-10 overflow-y-auto">
-          {activeTab === 'dashboard' && <Dashboard />}
+          {activeTab === 'dashboard' && <Dashboard subTab={activeSecondaryTab} />}
           {activeTab === 'projects' && <Projects />}
-          {activeTab === 'planning' && <Management />}
+          {activeTab === 'planning' && <Management subTab={activeSecondaryTab} />}
           {activeTab === 'admin-users' && <Administration />}
           {activeTab === 'execution' && <Execution onOpenBugsTab={() => setActiveTab('bugs')} />}
           {activeTab === 'bugs' && <Bugs />}
+          {activeTab === 'impacts' && <Bugs mode="impacts" />}
         </div>
       </main>
 
