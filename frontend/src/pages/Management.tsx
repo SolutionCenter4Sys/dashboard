@@ -60,9 +60,18 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     const activeProject = projects.find(p => p.id === activeProjectId);
     const isPublished = (suite: TestSuite) => (suite.status_publicacao ?? 'published') === 'published';
     const isDraft = (suite: TestSuite) => (suite.status_publicacao ?? 'draft') === 'draft';
-    const metaDiariaComReteste = useMemo(
-        () => (processarCapacidade === 1 ? (metaReteste > 0 ? capacidadeDia / metaReteste : capacidadeDia) : 0),
-        [capacidadeDia, metaReteste, processarCapacidade]
+    const falhasDistribuidas = useMemo(
+        () => distribution.reduce((acc, plan) => acc + (plan.falha || 0), 0),
+        [distribution]
+    );
+    const metaDiaBaseAtual = useMemo(() => {
+        if (distribution.length === 0) return 0;
+        const totalDistribuido = distribution.reduce((acc, plan) => acc + (plan.planejado || 0), 0);
+        return totalDistribuido / distribution.length;
+    }, [distribution]);
+    const necessidadeDiariaComReteste = useMemo(
+        () => (processarCapacidade === 1 ? metaDiaBaseAtual + (falhasDistribuidas * metaReteste) : metaDiaBaseAtual),
+        [processarCapacidade, metaDiaBaseAtual, falhasDistribuidas, metaReteste]
     );
 
     // Load Suite Data on Selection
@@ -239,11 +248,15 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         // Calcular CTs por dia (meta diária com margem de reteste quando configurada)
         const ctsPorDiaBase = Math.floor(totalCTs / diasUteis);
         const remainder = totalCTs % diasUteis;
-        const metaDiariaArredondada = processarCapacidade === 1
-            ? Math.max(0, Math.floor(metaDiariaComReteste))
-            : 0;
-        if (processarCapacidade === 1 && metaDiariaArredondada > 0 && ctsPorDiaBase > metaDiariaArredondada) {
-            alert(`⚠️ Risco de capacidade: necessidade média ${ctsPorDiaBase} CT/dia > meta com reteste ${metaDiariaArredondada} CT/dia.`);
+        const necessidadeComReteste = processarCapacidade === 1
+            ? ctsPorDiaBase + (falhasDistribuidas * metaReteste)
+            : ctsPorDiaBase;
+        if (processarCapacidade === 1 && capacidadeDia > 0 && necessidadeComReteste > capacidadeDia) {
+            alert(
+                `⚠️ Risco de capacidade: necessidade diária ${necessidadeComReteste.toFixed(1)} CT/dia ` +
+                `(meta ${ctsPorDiaBase} + falhas ${falhasDistribuidas} x ${metaReteste}) ` +
+                `> capacidade ${capacidadeDia.toFixed(1)} CT/dia.`
+            );
         }
         
         // Criar planos para todos os dias úteis
@@ -545,13 +558,13 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     }, [activeProjectId, filteredSuites, dailyPlans, addNotification, t]);
 
     return (
-        <div id="management-content" className="flex flex-col gap-6 h-full px-4 py-6">
-            <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0 min-w-0">
+        <div id="management-content" className="ui-page ui-flat-shell">
+            <div className="ui-page-header">
                 <div className="min-w-0">
-                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">{t('management_page.title')}</h1>
-                    <p className="text-sm text-[var(--text-secondary)]">{t('management_page.subtitle')}</p>
+                    <h1 className="ui-page-title">{t('management_page.title')}</h1>
+                    <p className="ui-page-subtitle">{t('management_page.subtitle')}</p>
                 </div>
-                <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-1">
+                <div className="ui-toolbar">
                     <StandardSearchInput
                         value={searchTerm}
                         onChange={setSearchTerm}
@@ -563,7 +576,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                             const filename = `Planejamento-${activeProject?.nome_projeto || 'Projeto'}-${new Date().toISOString().split('T')[0]}.pdf`;
                             exportToPDF('management-content', filename);
                         }}
-                        className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[var(--text-primary)] transition-colors text-sm font-semibold"
+                        className="shrink-0 ui-btn-secondary px-4 py-2 rounded-lg inline-flex items-center gap-2 text-sm font-semibold"
                     >
                         <FileText size={16} />
                         {t('dashboard_page.export_pdf')}
@@ -597,7 +610,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
             />
 
             {subTab === 'draft' && (
-                <div className="glass-panel p-4 rounded-xl border border-white/10 grid grid-cols-1 xl:grid-cols-3 gap-4">
+                <div className="ui-card grid grid-cols-1 xl:grid-cols-3 gap-4">
                     <div className="xl:col-span-2">
                         <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2">Pré-planejamento por Capacidade</h3>
                         <p className="text-xs text-[var(--text-secondary)] mb-3">
@@ -658,7 +671,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                             Linhas importadas: <strong className="text-[var(--text-primary)]">{importPreviewCount}</strong>
                         </p>
                         <p className="text-xs text-[var(--text-secondary)]">
-                            Meta diária com reteste: <strong className="text-orange-400">{metaDiariaComReteste.toFixed(1)} CT/dia</strong>
+                            Necessidade com reteste (Meta + Falhas x {metaReteste}): <strong className="text-orange-400">{necessidadeDiariaComReteste.toFixed(1)} CT/dia</strong>
                             {processarCapacidade === 0 && <span className="ml-2 text-amber-400">(ignorada porque Processar=0)</span>}
                         </p>
                         <button
@@ -671,7 +684,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 </div>
             )}
 
-            <div className="glass-panel p-4 rounded-xl flex flex-col gap-4">
+            <div className="ui-card flex flex-col gap-4">
                 <div className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
                         <h3 className="font-semibold text-lg tracking-tight">{t('management_page.suites_list')}</h3>

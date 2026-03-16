@@ -1,6 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { clsx } from 'clsx';
 import {
     ResponsiveContainer,
     Line,
@@ -47,12 +46,79 @@ const IMPORTANT_POINTS_KEY = 'qa_nexus_important_points_v1';
 const KPI_LAYOUT_KEY = 'qa_nexus_kpi_layout_v1';
 const EXECUTED_HISTORY_KEY = 'qa_executed_today_history_v1';
 const SUITES_PER_PAGE = 5;
+const KPI_PRIORITY_KEYS = ['gap', 'bugs_dev'] as const;
+const KPI_OPTIONAL_KEYS = ['realizado', 'total_cts', 'finalizado'] as const;
+const KPI_KEYS = [...KPI_PRIORITY_KEYS, ...KPI_OPTIONAL_KEYS] as const;
+type KpiKey = (typeof KPI_KEYS)[number];
+
+const normalizeKpiOrder = (rawOrder: string[] | null | undefined): KpiKey[] => {
+    const priority = [...KPI_PRIORITY_KEYS] as KpiKey[];
+    const source = Array.isArray(rawOrder) ? rawOrder : [];
+    const sanitized = source.filter((key): key is KpiKey => KPI_KEYS.includes(key as KpiKey));
+    const rest = [...sanitized, ...KPI_OPTIONAL_KEYS]
+        .filter((key): key is KpiKey => !KPI_PRIORITY_KEYS.includes(key as (typeof KPI_PRIORITY_KEYS)[number]))
+        .filter((key, index, arr) => arr.indexOf(key) === index)
+        .slice(0, 2);
+    return [...priority, ...rest];
+};
 
 const isCriticalBug = (bug: { severidade?: string }) => bug.severidade === 'Crítico';
 const formatInt = (value: number, locale: string) => value.toLocaleString(locale);
+const isPublishedForExecution = (status?: 'draft' | 'published') => (status ?? 'published') === 'published';
 
 interface DashboardProps {
     subTab?: string;
+}
+
+type KpiIllustration = 'total_cts' | 'finalizado' | 'realizado' | 'gap' | 'bugs_dev';
+
+function Kpi2dIllustration({ kind }: { kind: KpiIllustration }) {
+    if (kind === 'gap') {
+        return (
+            <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none">
+                <path d="M4 18h16" stroke="#8FA0BE" strokeWidth="1.4" strokeLinecap="round" />
+                <path d="M5 7h14" stroke="#8FA0BE" strokeWidth="1.2" strokeDasharray="2 2" strokeLinecap="round" />
+                <path d="M5.5 14.5 9.5 11 12.5 13.5 17.5 8.5" stroke="#FF5315" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="17.5" cy="8.5" r="1.5" fill="#FF5315" />
+            </svg>
+        );
+    }
+    if (kind === 'bugs_dev') {
+        return (
+            <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none">
+                <circle cx="12" cy="12" r="8" fill="#89BAB1" fillOpacity="0.14" />
+                <circle cx="12" cy="12" r="4.2" stroke="#89BAB1" strokeWidth="1.8" />
+                <path d="M12 7.8V5.5M12 18.5v-2.3M7.8 12H5.5M18.5 12h-2.3M8.9 8.9 7.2 7.2M16.8 16.8l-1.7-1.7M15.1 8.9l1.7-1.7M8.9 15.1l-1.7 1.7" stroke="#89BAB1" strokeWidth="1.5" strokeLinecap="round" />
+                <circle cx="12" cy="12" r="1.3" fill="#89BAB1" />
+            </svg>
+        );
+    }
+    if (kind === 'realizado') {
+        return (
+            <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none">
+                <path d="M4 18h16" stroke="#8FA0BE" strokeWidth="1.4" strokeLinecap="round" />
+                <rect x="6" y="13" width="2.8" height="5" rx="1" fill="#89BAB1" fillOpacity="0.55" />
+                <rect x="10.6" y="10.5" width="2.8" height="7.5" rx="1" fill="#89BAB1" fillOpacity="0.75" />
+                <rect x="15.2" y="8" width="2.8" height="10" rx="1" fill="#89BAB1" />
+                <path d="M6.2 10.7 10 8.3l2.4 1.7 5.2-4.4" stroke="#FFE2A9" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+        );
+    }
+    if (kind === 'finalizado') {
+        return (
+            <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none">
+                <path d="M12 3.8 18.2 6.2v5.7c0 3.4-2.3 6.5-6.2 8.3-3.9-1.8-6.2-4.9-6.2-8.3V6.2L12 3.8Z" fill="#89BAB1" fillOpacity="0.18" stroke="#89BAB1" strokeWidth="1.5" />
+                <path d="m8.2 12.2 2.4 2.4 5-5" stroke="#89BAB1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+        );
+    }
+    return (
+        <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none">
+            <rect x="6.2" y="5.2" width="10.8" height="13.6" rx="2" fill="#FFE2A9" fillOpacity="0.16" stroke="#FFE2A9" strokeWidth="1.4" />
+            <path d="M9 9h5.2M9 12h5.2M9 15h3.2" stroke="#FFE2A9" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M8.3 5.2V3.8h6.2v1.4" stroke="#FFE2A9" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+    );
 }
 
 export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
@@ -78,14 +144,14 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     const [suitePage, setSuitePage] = useState(1);
     const pointsRef = useRef<HTMLTextAreaElement>(null);
     const suiteOwnershipMap = useMemo(() => getSuiteOwnershipMap(), []);
-    const [kpiOrder, setKpiOrder] = useState<string[]>(() => {
+    const [kpiOrder, setKpiOrder] = useState<KpiKey[]>(() => {
         try {
             const raw = localStorage.getItem(KPI_LAYOUT_KEY);
-            if (!raw) return ['gap', 'bugs_dev', 'realizado', 'total_cts'];
+            if (!raw) return normalizeKpiOrder(undefined);
             const parsed = JSON.parse(raw) as string[];
-            return parsed.length === 4 ? parsed : ['gap', 'bugs_dev', 'realizado', 'total_cts'];
+            return normalizeKpiOrder(parsed);
         } catch {
-            return ['gap', 'bugs_dev', 'realizado', 'total_cts'];
+            return normalizeKpiOrder(undefined);
         }
     });
     const statusByCode = useMemo<Record<StatusCode, StatusMeta>>(() => ({
@@ -301,14 +367,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
         const impactPercent = totalBugs > 0 ? (impactingBugs / totalBugs) * 100 : 0;
         const replan = filteredProjects.reduce((acc, p) => acc + (p.qtd_replanejamento || 0), 0);
 
-        const docsCompleteCount = filteredSuites.filter((s) => Boolean(s.data_inicio && s.data_fim && s.total_cts > 0)).length;
-        const docsPartialCount = filteredSuites.filter((s) =>
-            Boolean((s.data_inicio || s.data_fim || s.total_cts > 0) && !(s.data_inicio && s.data_fim && s.total_cts > 0))
-        ).length;
-        const docsPendingCount = Math.max(filteredSuites.length - docsCompleteCount - docsPartialCount, 0);
-        const docsCoverageRaw = filteredSuites.length > 0
-            ? (docsCompleteCount / filteredSuites.length) * 100
-            : 0;
         return {
             totalCTs,
             totalPlanned,
@@ -333,10 +391,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             gapPercent: calc.planPercent - realPercentGlobal,
             gapCount: Math.max(totalPlanned - totalFinished, 0),
             replan,
-            docsCoverageRaw,
-            docsCompleteCount,
-            docsPartialCount,
-            docsPendingCount,
         };
     }, [filteredSuites, filteredDailyPlans, filteredBugs, filteredProjects, t]);
 
@@ -349,8 +403,9 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     }, [kpiOrder]);
 
     const moveKpi = (fromIndex: number, direction: -1 | 1) => {
+        if (fromIndex < KPI_PRIORITY_KEYS.length) return;
         const toIndex = fromIndex + direction;
-        if (toIndex < 0 || toIndex >= kpiOrder.length) return;
+        if (toIndex < KPI_PRIORITY_KEYS.length || toIndex >= kpiOrder.length) return;
         setKpiOrder((prev) => {
             const next = [...prev];
             const temp = next[fromIndex];
@@ -365,37 +420,48 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             label: t('dashboard_page.stat_total_cts'),
             value: formatInt(metrics.totalCTs, dateLocale),
             accent: 'violet' as const,
+            illustration: 'total_cts' as const,
         },
         finalizado: {
             label: t('dashboard_page.kpi_finished'),
             value: formatInt(metrics.totalFinished, dateLocale),
             accent: 'emerald' as const,
+            illustration: 'finalizado' as const,
         },
         realizado: {
             label: t('dashboard_page.kpi_real_percent'),
             value: `${metrics.realPercent.toFixed(1)}%`,
             accent: 'sky' as const,
+            illustration: 'realizado' as const,
         },
         gap: {
             label: t('dashboard_page.kpi_gap'),
             value: `${formatInt(metrics.gapCount, dateLocale)} CTs`,
             accent: metrics.gapCount > 0 ? 'amber' as const : 'emerald' as const,
+            illustration: 'gap' as const,
         },
         bugs_dev: {
             label: t('dashboard_page.kpi_bugs_dev_percent'),
             value: `${metrics.bugsDevPercent.toFixed(1)}%`,
             accent: metrics.bugsDevPercent > 10 ? 'rose' as const : 'amber' as const,
+            illustration: 'bugs_dev' as const,
         },
     }), [dateLocale, metrics.bugsDevPercent, metrics.gapCount, metrics.gapPercent, metrics.realPercent, metrics.totalCTs, metrics.totalFinished, t]);
 
     const burnupData = useMemo(() => {
         if (filteredDailyPlans.length === 0) return [];
         const totalCTs = filteredSuites.reduce((acc, suite) => acc + (suite.total_cts || 0), 0);
+        const suitesReadyForExecution = new Set(
+            filteredSuites
+                .filter((suite) => isPublishedForExecution(suite.status_publicacao))
+                .map((suite) => suite.id)
+        );
         const perDay = new Map<string, { planned: number; realized: number }>();
         filteredDailyPlans.forEach((p) => {
             const row = perDay.get(p.data) || { planned: 0, realized: 0 };
+            const plannedForExecution = suitesReadyForExecution.has(p.suite_id) ? (p.planejado || 0) : 0;
             perDay.set(p.data, {
-                planned: row.planned + (p.planejado || 0),
+                planned: row.planned + plannedForExecution,
                 realized: row.realized + (p.passado || 0) + (p.na || 0) + (p.cancelado || 0),
             });
         });
@@ -717,10 +783,10 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
 
     return (
         <>
-            <div id="dashboard-content" className="flex flex-col gap-1 h-full px-3 py-2 overflow-y-auto custom-scrollbar">
+            <div id="dashboard-content" className="ui-page gap-4 overflow-y-auto custom-scrollbar">
             {/* Header */}
-            <div className="grid grid-cols-1 xl:grid-cols-4 gap-1">
-                <div className="xl:col-span-3 p-1">
+            <div className="glass-panel rounded-2xl p-4 border border-white/10 grid grid-cols-1 xl:grid-cols-4 gap-3">
+                <div className="xl:col-span-3">
                     <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight break-words">
                         {t('dashboard_page.status_report_qa')}: {title}
                     </h1>
@@ -734,7 +800,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         const file = `Dashboard-QA-${new Date().toISOString().slice(0, 10)}.pdf`;
                         exportToPDF('dashboard-content', file);
                     }}
-                    className="ui-btn-primary rounded-xl px-3 py-1.5 h-fit self-start flex items-center justify-center gap-2 text-xs"
+                    className="ui-btn-primary rounded-xl px-4 py-2 h-fit self-start xl:justify-self-end flex items-center justify-center gap-2 text-xs"
                 >
                     <Download size={18} />
                     {t('dashboard_page.export_pdf')}
@@ -742,7 +808,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             </div>
 
             {subTab !== 'daily-status' && (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">KPIs Executivos</h3>
                     <button
@@ -752,21 +818,22 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         {isEditingKpis ? 'Concluir edição' : 'Editar KPIs'}
                     </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     {kpiOrder.map((kpiKey, index) => {
-                        const kpi = topKpiMap[kpiKey as keyof typeof topKpiMap];
+                        const kpi = topKpiMap[kpiKey];
                         if (!kpi) return null;
-                        const isPriorityHighlight = kpiKey === 'gap' || kpiKey === 'bugs_dev';
                         return (
                             <div key={kpiKey} className="relative">
                                 <ExecutiveKpiCard
                                     label={kpi.label}
                                     value={kpi.value}
                                     accent={kpi.accent}
-                                    className={clsx(
-                                        "min-h-[96px] border border-white/10",
-                                        isPriorityHighlight && "ring-2 ring-orange-500/50 shadow-lg shadow-orange-500/20"
-                                    )}
+                                    className="min-h-[96px] border border-white/10"
+                                    visual={
+                                        <div className="flex items-center justify-center">
+                                            <Kpi2dIllustration kind={kpi.illustration} />
+                                        </div>
+                                    }
                                     numericOnly
                                 />
                                 {isEditingKpis && (
@@ -774,14 +841,14 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                                         <button
                                             onClick={() => moveKpi(index, -1)}
                                             className="px-2 py-0.5 rounded bg-black/40 text-white text-xs disabled:opacity-40"
-                                            disabled={index === 0}
+                                            disabled={index <= KPI_PRIORITY_KEYS.length}
                                         >
                                             ←
                                         </button>
                                         <button
                                             onClick={() => moveKpi(index, 1)}
                                             className="px-2 py-0.5 rounded bg-black/40 text-white text-xs disabled:opacity-40"
-                                            disabled={index === kpiOrder.length - 1}
+                                            disabled={index < KPI_PRIORITY_KEYS.length || index === kpiOrder.length - 1}
                                         >
                                             →
                                         </button>
@@ -792,21 +859,21 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                     })}
                 </div>
                 {/* Linha 1 - full width: 5 donut cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-10 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-10 gap-3">
                     <HealthExecutiveCard
                         label={t('dashboard_page.status')}
                         icon={macroStatus.icon}
                         status={macroStatus.label}
                         tone={macroStatus.tone}
                         subValue={`${metrics.healthScore.toFixed(1)}%`}
-                        className="h-full xl:col-span-2 min-h-[286px]"
+                        className="h-full xl:col-span-2 min-h-[272px]"
                     />
                     <DonutKpiCard
                         label={t('dashboard_page.chart_planned_vs_realized')}
                         centerValue={`${metrics.realPercent.toFixed(1)}%`}
                         data={plannedVsExecutedDonutData}
                         accent="sky"
-                        className="xl:col-span-2 min-h-[286px]"
+                        className="xl:col-span-2 min-h-[272px]"
                         featured
                     />
                     <DonutKpiCard
@@ -814,7 +881,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         centerValue={formatInt(metrics.criticalBugs + metrics.highBugs, dateLocale)}
                         data={severityDonutData}
                         accent="rose"
-                        className="xl:col-span-2 min-h-[286px]"
+                        className="xl:col-span-2 min-h-[272px]"
                         featured
                     />
                     <DonutKpiCard
@@ -822,7 +889,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         centerValue={formatInt(metrics.totalExecuted, dateLocale)}
                         data={executionStatusCompactDonutData}
                         accent="indigo"
-                        className="xl:col-span-2 min-h-[286px]"
+                        className="xl:col-span-2 min-h-[272px]"
                         featured
                     />
                     <DonutKpiCard
@@ -830,28 +897,28 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         centerValue={`${metrics.impactPercent.toFixed(1)}%`}
                         data={impactSplitDonutData}
                         accent="amber"
-                        className="xl:col-span-2 min-h-[286px]"
+                        className="xl:col-span-2 min-h-[272px]"
                         featured
                     />
                 </div>
 
                 {/* Linhas 3+4 à esquerda e Pontos Importantes à direita */}
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 items-stretch">
-                    <div className="xl:col-span-9 flex flex-col gap-2">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch">
+                    <div className="xl:col-span-9 flex flex-col gap-3">
                         {/* Linha 3 */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
                             <ExecutiveKpiCard label={t('dashboard_page.stat_total_cts')} value={formatInt(metrics.totalCTs, dateLocale)} accent="violet" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_planned')} value={formatInt(metrics.totalPlanned, dateLocale)} accent="slate" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_finished')} value={formatInt(metrics.totalExecuted, dateLocale)} accent="sky" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_released')} value={formatInt(metrics.totalReleased, dateLocale)} accent="emerald" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_not_released_short')} value={formatInt(metrics.totalNotReleased, dateLocale)} accent="indigo" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.stat_fail')} value={formatInt(metrics.totalFailed, dateLocale)} accent="rose" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_qa_coverage')} value={`${metrics.realPercent.toFixed(1)}%`} accent="cyan" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.stat_documentation')} value={`${metrics.docsCoverageRaw.toFixed(0)}%`} accent="emerald" className="h-full min-h-[66px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_real_percent')} value={`${metrics.realPercent.toFixed(1)}%`} accent="cyan" className="h-full min-h-[66px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_gap')} value={`${metrics.gapCount.toFixed(0)} CTs`} accent={metrics.gapCount > 0 ? 'amber' : 'emerald'} className="h-full min-h-[66px]" numericOnly compact />
                         </div>
 
                         {/* Linha 4 */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_plan_percent')} value={`${metrics.planPercent.toFixed(1)}%`} accent="indigo" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_real_percent')} value={`${metrics.realPercent.toFixed(1)}%`} accent="sky" className="h-full min-h-[66px]" numericOnly compact />
                             <ExecutiveKpiCard label={t('dashboard_page.kpi_gap')} value={`${metrics.gapPercent.toFixed(1)}%`} valueClass={metrics.gapPercent > 0 ? 'text-rose-500' : 'text-emerald-500'} accent={metrics.gapPercent > 0 ? 'rose' : 'emerald'} className="h-full min-h-[66px]" numericOnly compact />
@@ -864,8 +931,8 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                     </div>
 
                     {/* Pontos importantes alinhado com linhas 3 e 4 */}
-                    <div className="xl:col-span-3 glass-panel rounded-2xl p-1.5 border border-white/10 flex flex-col">
-                        <div className="flex items-center justify-between mb-1">
+                    <div className="xl:col-span-3 glass-panel rounded-2xl p-3 border border-white/10 flex flex-col">
+                        <div className="flex items-center justify-between mb-2">
                             <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('dashboard_page.important_points')}</h3>
                             {focusedProject ? (
                                 <button
@@ -877,7 +944,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                                 </button>
                             ) : null}
                         </div>
-                        <p className="text-[10px] text-[var(--text-secondary)] mb-1">
+                        <p className="text-[10px] text-[var(--text-secondary)] mb-2">
                             {t('dashboard_page.project')}: <strong className="text-[var(--text-primary)]">{focusedProject?.nome_projeto || 'N/A'}</strong>
                             {importantMeta ? (
                                 <>
@@ -907,8 +974,8 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             )}
 
             {subTab !== 'daily-status' && (
-            <div className="glass-panel rounded-2xl p-3">
-                <div className="flex items-center justify-between mb-2">
+            <div className="glass-panel rounded-2xl p-4">
+                <div className="flex items-center justify-between mb-3">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('dashboard_page.suite_evolution')}</h3>
                     {totalSuitePages > 1 ? (
                         <div className="flex items-center gap-2">
@@ -931,11 +998,11 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                     ) : null}
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full text-[11px]">
+                    <table className="w-full text-[12px]">
                         <thead>
                             <tr className="text-left text-[var(--text-secondary)] border-b border-white/10">
-                                <th className="py-2 pr-3 text-center">{t('dashboard_page.status')}</th>
                                 <th className="py-2 pr-3 min-w-[220px]">{t('dashboard_page.table_suite')}</th>
+                                <th className="py-2 pr-3 text-center">{t('dashboard_page.status')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.stat_total_cts')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.stat_executed')}</th>
                                 <th className="py-2 pr-3 text-center">{t('dashboard_page.stat_pass')}</th>
@@ -951,12 +1018,11 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         <tbody>
                             {paginatedSuiteRows.map((row) => {
                                 return (
-                                    <Fragment key={row.suite.id}>
-                                    <tr className="border-b border-white/5">
+                                    <tr key={row.suite.id} className="border-b border-white/5">
+                                        <td className="py-2 pr-3 text-[var(--text-primary)]">{row.suite.nome}</td>
                                         <td className="py-2 pr-3 text-center">
                                             <StatusBadge status={row.status} />
                                         </td>
-                                        <td className="py-2 pr-3 text-[var(--text-primary)]">{row.suite.nome}</td>
                                         <td className="py-2 pr-3 text-center text-[var(--text-primary)]">{row.suite.total_cts}</td>
                                         <td className="py-2 pr-3 text-center text-[var(--text-primary)]">{row.executed}</td>
                                         <td className="py-2 pr-3 text-center text-emerald-400">{row.passed}</td>
@@ -968,16 +1034,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                                         <td className="py-2 pr-3 text-center text-green-400">{row.released}</td>
                                         <td className="py-2 pr-3 text-center text-indigo-400">{row.notReleased}</td>
                                     </tr>
-                                    <tr className="border-b border-white/10 bg-white/[0.02]">
-                                        <td colSpan={11} className="py-2 pr-3 text-[11px] text-[var(--text-secondary)]">
-                                            Replanejamentos: <strong className="text-[var(--text-primary)]">{Math.max((row.suite.versao_planejamento ?? 1) - 1, 0)}</strong>
-                                            {' '}| Planejamento em aberto:{' '}
-                                            <strong className={(row.suite.status_publicacao ?? 'published') === 'draft' ? 'text-amber-400' : 'text-emerald-400'}>
-                                                {(row.suite.status_publicacao ?? 'published') === 'draft' ? 'Sim' : 'Não'}
-                                            </strong>
-                                        </td>
-                                    </tr>
-                                    </Fragment>
                                 );
                             })}
                         </tbody>
@@ -987,7 +1043,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             )}
 
             {subTab !== 'daily-status' && (
-            <ChartCard title="Boca de Jacaré (Diário)">
+            <ChartCard title={t('dashboard_page.chart_planned_vs_realized')}>
                 <ResponsiveContainer width="100%" height={420}>
                     <AreaChart data={burnupData}>
                         <defs>

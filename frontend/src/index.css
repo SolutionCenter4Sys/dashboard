@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -6,78 +7,73 @@
 }
 
 :root {
-  /* Default Dark Theme (Glassmorphism Premium) */
-  --background: #162138;
-  /* Slate 900 */
-  --surface: rgba(30, 41, 59, 0.7);
-  /* Slate 800 with opacity */
+  /* Brand palette */
+  --brand-primary: #222239;   /* Marinho */
+  --brand-accent: #FF5315;    /* Laranja */
+  --brand-vanilla: #FFE2A9;   /* Baunilha */
+  --brand-mint: #89BAB1;      /* Menta */
+
+  /* Default Dark Theme based on brand */
+  --background: #222239;
+  --surface: rgba(34, 34, 57, 0.9);
   --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
+  --text-secondary: #c9cedd;
 
-  --sidebar-bg: rgba(15, 23, 42, 0.6);
-  --sidebar-border: rgba(255, 255, 255, 0.05);
+  --sidebar-bg: rgba(30, 30, 52, 0.97);
+  --sidebar-border: rgba(255, 226, 169, 0.2);
 
-  --card-bg: rgba(22, 33, 56, 0.82);
-  --card-border: rgba(148, 163, 184, 0.26);
+  --card-bg: rgba(36, 36, 62, 0.97);
+  --card-border: rgba(255, 226, 169, 0.18);
 
-  --input-bg: #0f172a;
-  --input-border: rgba(255, 255, 255, 0.1);
+  --input-bg: #1e1e35;
+  --input-border: rgba(137, 186, 177, 0.34);
 
-  --glass-border: rgba(148, 163, 184, 0.24);
-  --glass-bg: rgba(22, 33, 56, 0.76);
-  --glass-shadow: 0 10px 28px rgba(2, 6, 23, 0.28);
+  --glass-border: rgba(255, 226, 169, 0.16);
+  --glass-bg: rgba(34, 34, 57, 0.94);
+  --glass-shadow: 0 8px 20px rgba(2, 6, 23, 0.22);
+  --flat-bg: #272744;
+  --flat-border: rgba(255, 255, 255, 0.08);
 }
 
-/* Light Theme (Crystal Clear Glass) */
+/* Light Theme (brand-derived) */
 .light {
-  --background: #f8f6fb;
-  /* Light warm base to blend with orange/pink header */
-  --surface: rgba(255, 255, 255, 0.95);
+  --background: #fff8ec;
+  --surface: rgba(255, 255, 255, 0.96);
   --text-primary: #0f172a;
-  /* Slate 900 */
   --text-secondary: #334155;
-  /* Slate 700 - mais escuro para melhor legibilidade */
 
-  --sidebar-bg: rgba(255, 255, 255, 0.95);
-  --sidebar-border: rgba(15, 23, 42, 0.16);
+  --sidebar-bg: rgba(255, 255, 255, 0.96);
+  --sidebar-border: rgba(15, 23, 42, 0.14);
 
   --card-bg: rgba(255, 255, 255, 0.94);
-  --card-border: rgba(100, 116, 139, 0.24);
+  --card-border: rgba(15, 23, 42, 0.12);
 
   --input-bg: #ffffff;
-  --input-border: #cbd5e1;
-  /* Slate 300 - mais escuro */
+  --input-border: rgba(15, 23, 42, 0.16);
 
-  --glass-border: rgba(100, 116, 139, 0.22);
-  --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --glass-border: rgba(15, 23, 42, 0.12);
+  --glass-bg: rgba(255, 255, 255, 0.96);
+  --glass-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+  --flat-bg: #ffffff;
+  --flat-border: rgba(34, 34, 57, 0.12);
 }
 
 @layer base {
   body {
     @apply bg-[var(--background)] text-[var(--text-primary)] transition-colors duration-300;
-    font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Nunito", Helvetica, Arial, sans-serif;
     line-height: 1.45;
-    /* Mesh Gradient Background tuned to orange + pink */
     background-image:
-      radial-gradient(at 8% 0%, rgba(255, 138, 42, 0.44) 0px, transparent 58%),
-      radial-gradient(at 92% 0%, rgba(255, 79, 163, 0.40) 0px, transparent 58%),
-      radial-gradient(at 100% 100%, rgba(255, 122, 186, 0.30) 0px, transparent 58%),
-      radial-gradient(at 0% 100%, rgba(96, 165, 250, 0.22) 0px, transparent 56%),
-      radial-gradient(at 50% 10%, rgba(255, 138, 42, 0.28) 0px, transparent 52%),
-      radial-gradient(at 50% 92%, rgba(255, 79, 163, 0.26) 0px, transparent 52%);
+      radial-gradient(at 10% 0%, rgba(255, 83, 21, 0.16) 0px, transparent 55%),
+      radial-gradient(at 88% 0%, rgba(137, 186, 177, 0.1) 0px, transparent 55%);
     background-attachment: fixed;
   }
 
-  /* Light mode: clearer base with linked header tones */
+  /* Light mode with neutral enterprise support */
   .light body {
     background-image:
-      radial-gradient(at 10% 0%, rgba(255, 138, 42, 0.25) 0px, transparent 58%),
-      radial-gradient(at 92% 0%, rgba(255, 79, 163, 0.24) 0px, transparent 58%),
-      radial-gradient(at 100% 100%, rgba(255, 122, 186, 0.16) 0px, transparent 58%),
-      radial-gradient(at 0% 100%, rgba(96, 165, 250, 0.10) 0px, transparent 56%),
-      radial-gradient(at 50% 8%, rgba(255, 138, 42, 0.14) 0px, transparent 52%),
-      radial-gradient(at 50% 92%, rgba(255, 79, 163, 0.13) 0px, transparent 52%);
+      radial-gradient(at 8% 0%, rgba(255, 83, 21, 0.12) 0px, transparent 54%),
+      radial-gradient(at 92% 0%, rgba(137, 186, 177, 0.08) 0px, transparent 54%);
   }
 
   /* In light mode, "border-white/*" classes need contrast */
@@ -123,14 +119,73 @@
     @apply rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--glass-shadow)];
   }
 
-  /* Unified primary action (blue) */
+  /* Unified primary action (enterprise) */
   .ui-btn-primary {
-    @apply bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all shadow-lg shadow-blue-500/20;
+    @apply text-white rounded-xl transition-all shadow-lg;
+    background-color: var(--brand-accent);
+    box-shadow: 0 8px 16px rgba(255, 83, 21, 0.3);
+  }
+
+  .ui-btn-primary:hover {
+    background-color: #e94a10;
   }
 
   /* Unified secondary action */
   .ui-btn-secondary {
-    @apply bg-[var(--input-bg)]/50 hover:bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl transition-all;
+    @apply text-[var(--text-primary)] border rounded-xl transition-all;
+    background-color: color-mix(in srgb, var(--brand-vanilla) 10%, var(--input-bg));
+    border-color: var(--input-border);
+  }
+
+  .ui-btn-secondary:hover {
+    background-color: color-mix(in srgb, var(--brand-vanilla) 16%, var(--input-bg));
+  }
+
+  /* Unified page scaffolding */
+  .ui-page {
+    @apply flex flex-col gap-6 h-full px-4 py-6;
+  }
+
+  /* Flat unified page panel (except dashboard) */
+  .ui-flat-shell {
+    @apply rounded-3xl p-5;
+    background-color: var(--flat-bg);
+    border: 1px solid var(--flat-border);
+    box-shadow: none;
+  }
+
+  .ui-flat-shell .glass-panel,
+  .ui-flat-shell .ui-card,
+  .ui-flat-shell .ui-table-shell,
+  .ui-flat-shell .ui-page-header {
+    border-color: var(--flat-border) !important;
+    background: var(--flat-bg) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .ui-page-header {
+    @apply rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[var(--glass-shadow)] p-4 flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0 min-w-0;
+  }
+
+  .ui-page-title {
+    @apply text-3xl font-bold text-[var(--text-primary)] tracking-tight;
+  }
+
+  .ui-page-subtitle {
+    @apply text-sm text-[var(--text-secondary)];
+  }
+
+  .ui-toolbar {
+    @apply flex flex-wrap items-center gap-3;
+  }
+
+  .ui-card {
+    @apply rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[var(--glass-shadow)] p-4;
+  }
+
+  .ui-table-shell {
+    @apply rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[var(--glass-shadow)] overflow-hidden;
   }
 
   /* Scrollbar Styling */

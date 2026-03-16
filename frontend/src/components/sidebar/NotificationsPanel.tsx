@@ -29,10 +29,10 @@ interface NotificationsPanelProps {
 }
 
 const TAB_BY_SOURCE: Record<string, Tab> = {
-    bugs: 'bugs',
-    execution: 'execution',
+    bugs: 'qa-activities',
+    execution: 'qa-activities',
     dashboard: 'dashboard',
-    planning: 'planning',
+    planning: 'qa-activities',
     system: 'dashboard',
 };
 
@@ -114,7 +114,7 @@ export function NotificationsPanel({
                                         onClick={() => onNavigate(TAB_BY_SOURCE[item.sourceTab] || 'dashboard', item.id)}
                                         className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--input-bg)] hover:opacity-90 text-[var(--text-primary)] border border-[var(--input-border)] transition-colors"
                                     >
-                                        {t('sidebar.open')} {TAB_BY_SOURCE[item.sourceTab] === 'planning' ? t('common.management') : TAB_BY_SOURCE[item.sourceTab] === 'execution' ? t('common.execution') : TAB_BY_SOURCE[item.sourceTab] === 'bugs' ? t('common.bugs') : t('common.dashboard')}
+                                        {t('sidebar.open')} {TAB_BY_SOURCE[item.sourceTab] === 'qa-activities' ? 'Atividades QA' : t('common.dashboard')}
                                     </button>
                                     <button
                                         onClick={() => onDismiss(item.id)}

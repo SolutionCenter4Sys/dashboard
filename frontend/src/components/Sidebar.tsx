@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import {
     LayoutDashboard,
     Folder,
-    PlayCircle,
-    Bug,
     Bell,
     ChevronLeft,
     ChevronRight,
@@ -22,7 +20,7 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { NotificationsPanel } from './sidebar/NotificationsPanel';
 import { COMPANY_DARK_LOGO_SRC, COMPANY_LIGHT_LOGO_SRC } from './sidebar/logoConstants';
 
-export type Tab = 'dashboard' | 'projects' | 'planning' | 'execution' | 'bugs' | 'impacts' | 'admin-users';
+export type Tab = 'dashboard' | 'projects' | 'qa-activities' | 'planning' | 'execution' | 'bugs' | 'impacts' | 'admin-users';
 
 interface SidebarProps {
     activeTab: Tab;
@@ -64,10 +62,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
         {
             group: t('sidebar.groups.management'),
             items: [
-                { id: 'planning', icon: ClipboardList, label: t('common.management') },
-                { id: 'execution', icon: PlayCircle, label: t('common.execution') },
-                { id: 'bugs', icon: Bug, label: t('common.bugs') },
-                { id: 'impacts', icon: Bug, label: 'Gestão de Impactos' },
+                { id: 'qa-activities', icon: ClipboardList, label: 'Atividades QA' },
             ],
         },
         {
@@ -81,11 +76,11 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
     const getRoleStyles = (role?: string): string => {
         switch (role) {
             case 'Admin':
-                return 'bg-rose-500/20 text-rose-500 border-rose-500/30';
+                return 'bg-[#FF5315]/18 text-[#FFE2A9] border-[#FF5315]/40';
             case 'Supervisor':
-                return 'bg-amber-500/20 text-amber-500 border-amber-500/30';
+                return 'bg-[#89BAB1]/22 text-[#E9FFFB] border-[#89BAB1]/45';
             default:
-                return 'bg-blue-500/20 text-blue-500 border-blue-500/30';
+                return 'bg-[#FFE2A9]/20 text-[#FFE2A9] border-[#FFE2A9]/40';
         }
     };
 
@@ -97,25 +92,25 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
     return (
         <div
             className={clsx(
-                'h-screen bg-[var(--sidebar-bg)] backdrop-blur-xl border-r border-[var(--sidebar-border)] flex flex-col transition-all duration-300 relative shrink-0',
+                'h-screen bg-[var(--sidebar-bg)] border-r border-[var(--sidebar-border)] flex flex-col transition-all duration-300 relative shrink-0',
                 isCollapsed ? 'w-20' : 'w-72'
             )}
         >
             <button
                 onClick={() => setIsCollapsed(!isCollapsed)}
-                className="absolute -right-3 top-1/2 -translate-y-1/2 bg-[var(--sidebar-bg)] border border-[var(--sidebar-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1.5 rounded-full shadow-xl z-50 transition-all hover:scale-110 active:scale-95"
+                className="absolute -right-3 top-1/2 -translate-y-1/2 bg-[var(--sidebar-bg)] border border-[var(--sidebar-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1.5 rounded-full shadow-md z-50 transition-all hover:scale-110 active:scale-95"
                 title={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
             >
                 {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
             </button>
 
             <div className="p-6 flex flex-col items-center gap-2 overflow-hidden whitespace-nowrap border-b border-[var(--sidebar-border)]">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 shrink-0 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-blue-500/20">
+                <div className="w-8 h-8 rounded-lg bg-[var(--brand-accent)] shrink-0 flex items-center justify-center text-white font-bold text-xl shadow-sm">
                     Q
                 </div>
                 <div className={clsx('transition-opacity duration-300 text-center', isCollapsed ? 'opacity-0 h-0' : 'opacity-100')}>
                     <h1 className="font-bold text-lg text-[var(--text-primary)] tracking-tight">
-                        Dashboard <span className="text-blue-500 font-extrabold">QA</span>
+                        Dashboard <span className="text-[#FFE2A9] font-extrabold">QA</span>
                     </h1>
                     {!isCollapsed && (
                         <div
@@ -178,12 +173,12 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                                                 'flex items-center rounded-xl transition-all duration-200 group relative',
                                                 isCollapsed ? 'justify-center w-14 h-12 mx-auto px-0 py-0' : 'gap-3 px-3 py-3',
                                                 isActive
-                                                    ? 'bg-gradient-to-r from-orange-500 to-pink-600 shadow-lg shadow-orange-500/20 text-white'
-                                                    : 'text-[var(--text-secondary)] hover:bg-orange-500/10 hover:text-orange-500'
+                                                    ? 'bg-[var(--brand-accent)] text-white border border-[#ff865b]/50 shadow-md'
+                                                    : 'text-[var(--text-secondary)] hover:bg-[#FF5315]/12 hover:text-[#FFE2A9]'
                                             )}
                                             title={isCollapsed ? item.label : undefined}
                                         >
-                                            <Icon size={20} className={clsx('shrink-0', isActive && 'animate-pulse-slow')} />
+                                            <Icon size={20} className="shrink-0" />
                                             <span
                                                 className={clsx(
                                                     'font-medium whitespace-nowrap transition-all duration-300 overflow-hidden',
@@ -193,7 +188,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                                                 {item.label}
                                             </span>
                                             {isActive && !isCollapsed && (
-                                                <div className="absolute right-3 w-1.5 h-1.5 rounded-full bg-white shadow-glow" />
+                                                <div className="absolute right-3 w-1.5 h-1.5 rounded-full bg-[#FFE2A9]" />
                                             )}
                                         </button>
                                     );
@@ -209,12 +204,12 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                     <ThemeToggle />
                     <button
                         onClick={() => setIsNotificationsOpen((prev) => !prev)}
-                        className="relative p-2 rounded-lg bg-[var(--surface)] hover:bg-amber-500/10 text-[var(--text-secondary)] hover:text-amber-500 transition-colors border border-[var(--sidebar-border)]"
+                        className="relative p-2 rounded-lg bg-[var(--surface)] hover:bg-[#FF5315]/12 text-[var(--text-secondary)] hover:text-[#FFE2A9] transition-colors border border-[var(--sidebar-border)]"
                         title={t('sidebar.notification_center')}
                     >
                         <Bell size={18} />
                         {unreadCount > 0 && (
-                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
+                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[var(--brand-accent)] text-white text-[9px] font-bold flex items-center justify-center">
                                 {unreadCount > 9 ? '9+' : unreadCount}
                             </span>
                         )}
@@ -246,7 +241,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                     {!isCollapsed && (
                         <button
                             onClick={() => signOut()}
-                            className="p-2 hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 rounded-lg transition-colors ml-auto"
+                            className="p-2 hover:bg-[#FF5315]/12 text-[var(--text-secondary)] hover:text-[#FFE2A9] rounded-lg transition-colors ml-auto"
                             title={t('sidebar.sign_out')}
                         >
                             <LogOut size={16} />

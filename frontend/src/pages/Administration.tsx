@@ -227,25 +227,25 @@ export default function Administration() {
     );
 
     return (
-        <div className="flex flex-col gap-6 h-full px-4 py-6 font-sans">
-            <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0 min-w-0">
+        <div className="ui-page ui-flat-shell font-sans">
+            <div className="ui-page-header">
                 <div>
-                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">
+                    <h1 className="ui-page-title">
                         {t('sidebar.admin')}
                     </h1>
-                    <p className="text-sm text-[var(--text-secondary)]">{t('administration_page.subtitle')}</p>
+                    <p className="ui-page-subtitle">{t('administration_page.subtitle')}</p>
                 </div>
             </div>
 
             {/* Tabs Selector */}
-            <div className="glass-panel rounded-2xl p-2 border border-white/10 w-fit flex gap-2">
+            <div className="ui-card w-fit p-2 flex gap-2">
                 <TabButton id="users" label={t('administration_page.users_tab')} icon={UserPlus} />
                 <TabButton id="clients" label={t('administration_page.clients_tab')} icon={Building2} />
                 <TabButton id="projects" label={t('administration_page.projects_tab')} icon={Folder} />
             </div>
 
             {/* Toolbar */}
-            <div className="flex justify-between items-center gap-4">
+            <div className="ui-page-header">
                 <div className="flex items-center gap-3 flex-1 max-w-2xl">
                     <StandardSearchInput
                         value={searchTerm}
@@ -281,7 +281,7 @@ export default function Administration() {
             </div>
 
             {/* Main Content */}
-            <div className="glass-panel rounded-2xl overflow-hidden flex-1 flex flex-col min-h-0 shadow-xl border border-white/10">
+            <div className="ui-table-shell flex-1 flex flex-col min-h-0">
                 <div className="overflow-x-auto overflow-y-auto custom-scrollbar">
                     <table className="w-full text-left border-collapse">
                         <thead>

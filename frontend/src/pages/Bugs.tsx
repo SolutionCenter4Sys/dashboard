@@ -231,11 +231,11 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
     }
 
     return (
-        <div id="bugs-content" className="flex flex-col gap-6 h-full relative px-4 py-6">
-            <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0 min-w-0">
+        <div id="bugs-content" className="ui-page ui-flat-shell relative">
+            <div className="ui-page-header">
                 <div className="min-w-0">
-                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">
-                        {mode === 'impacts' ? 'Gestão de Impactos' : t('bugs_page.title')}
+                    <h1 className="ui-page-title">
+                        {mode === 'impacts' ? 'Controle de Falhas' : t('bugs_page.title')}
                     </h1>
                     <p className="text-sm text-[var(--text-secondary)] truncate" title={`${activeProject?.nome_projeto || ''} • ${projectBugs.length} ${t('dashboard_page.stat_defects') || 'Defeitos'}`}>
                         {activeProject?.nome_projeto} • {projectBugs.length} {t('dashboard_page.stat_defects') || 'Defeitos'}
@@ -243,7 +243,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                     
                 </div>
 
-                <div className="flex flex-wrap gap-3">
+                <div className="ui-toolbar">
                     <button
                         onClick={handleOpenPendingAlerts}
                         className="relative flex items-center gap-2 bg-white/5 hover:bg-white/10 text-[var(--text-primary)] px-4 py-2 rounded-xl transition-all border border-white/10"
@@ -277,7 +277,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-6 shrink-0">
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-4 shrink-0">
                 {mode === 'impacts' && (
                     <div className="glass-panel p-4 rounded-2xl border border-orange-500/30 bg-orange-500/10 flex items-center justify-between">
                         <div className="flex flex-col gap-1">
@@ -333,7 +333,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                     />
                 </div>
 
-                <div className="glass-panel rounded-2xl border border-white/5 p-4">
+                <div className="ui-card border-white/5">
                     <div className="flex items-center justify-between mb-3">
                         <h4 className="text-sm font-bold text-[var(--text-primary)]">{t('bugs_page.pending_for_editing')}</h4>
                         <span className="text-xs px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold">
@@ -378,7 +378,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                     </span>
                 </div>
 
-                <div className="glass-panel rounded-2xl overflow-hidden flex flex-col flex-1 border border-white/5 shadow-2xl min-h-[320px]">
+                <div className="ui-table-shell flex flex-col flex-1 min-h-[320px] border-white/5">
                     <div className="overflow-x-auto overflow-y-auto flex-1 custom-scrollbar">
                         <table className="w-full text-left border-collapse">
                             <thead>

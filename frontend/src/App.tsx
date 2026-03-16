@@ -18,7 +18,6 @@ import Login from './pages/Login';
 import Administration from './pages/Administration';
 import ChangePassword from './pages/ChangePassword';
 import { usePasswordChangeGuard } from './hooks/usePasswordChangeGuard';
-import { WaveDecoration } from './components/WaveDecoration';
 import { NotificationProvider } from './contexts/NotificationContext';
 
 function AppContent() {
@@ -28,10 +27,11 @@ function AppContent() {
   const [secondaryTabByPrimary, setSecondaryTabByPrimary] = useState<Record<Tab, string>>({
     dashboard: 'overview',
     projects: 'portfolio',
-    planning: 'overview',
-    execution: 'overview',
-    bugs: 'overview',
-    impacts: 'overview',
+    'qa-activities': 'planning',
+    planning: 'planning',
+    execution: 'execution',
+    bugs: 'faults',
+    impacts: 'faults',
     'admin-users': 'users',
   });
   const secondaryItemsByPrimary: Record<Tab, SecondaryTabItem[]> = {
@@ -41,11 +41,12 @@ function AppContent() {
       { id: 'daily-status', label: 'Status do Dia' },
     ],
     projects: [{ id: 'portfolio', label: 'Portfólio' }],
-    planning: [
-      { id: 'overview', label: 'Quadro Geral' },
-      { id: 'timeline', label: 'Timeline de Execução' },
-      { id: 'draft', label: 'Pré-Planejamento (Rascunho)' },
+    'qa-activities': [
+      { id: 'planning', label: 'Planejamento' },
+      { id: 'execution', label: 'Execução' },
+      { id: 'faults', label: 'Controle de Falhas' },
     ],
+    planning: [{ id: 'planning', label: 'Planejamento' }],
     execution: [{ id: 'overview', label: 'Execução' }],
     bugs: [{ id: 'overview', label: 'Bugs' }],
     impacts: [{ id: 'overview', label: 'Gestão de Impactos' }],
@@ -60,6 +61,16 @@ function AppContent() {
       ...prev,
       [activeTab]: tabId,
     }));
+  };
+
+  const handlePrimaryTabChange = (nextTab: Tab) => {
+    if (nextTab === 'planning' || nextTab === 'execution' || nextTab === 'bugs' || nextTab === 'impacts') {
+      const mappedSubTab = nextTab === 'planning' ? 'planning' : nextTab === 'execution' ? 'execution' : 'faults';
+      setSecondaryTabByPrimary((prev) => ({ ...prev, 'qa-activities': mappedSubTab }));
+      setActiveTab('qa-activities');
+      return;
+    }
+    setActiveTab(nextTab);
   };
 
   const { setViewMode } = useData();
@@ -86,7 +97,7 @@ function AppContent() {
   }, [activeTab, profile, t]);
 
   useEffect(() => {
-    const operationsTabs: Tab[] = ['planning', 'execution', 'bugs'];
+    const operationsTabs: Tab[] = ['qa-activities', 'planning', 'execution', 'bugs'];
 
     if (operationsTabs.includes(activeTab)) {
       setViewMode('operations');
@@ -115,11 +126,9 @@ function AppContent() {
 
   return (
     <div className="flex text-text-primary min-h-screen transition-colors duration-300 font-sans selection:bg-blue-500/30">
-      <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
+      <Sidebar activeTab={activeTab} onTabChange={handlePrimaryTabChange} />
 
       <main className="flex-1 h-screen overflow-hidden flex flex-col relative">
-        <WaveDecoration />
-
         <div className="relative z-10">
           <TopBar />
           <SecondaryNav
@@ -132,10 +141,27 @@ function AppContent() {
         <div className="relative z-10 flex-1 px-6 pb-6 pt-10 overflow-y-auto">
           {activeTab === 'dashboard' && <Dashboard subTab={activeSecondaryTab} />}
           {activeTab === 'projects' && <Projects />}
-          {activeTab === 'planning' && <Management subTab={activeSecondaryTab} />}
+          {activeTab === 'qa-activities' && activeSecondaryTab === 'planning' && <Management subTab="overview" />}
+          {activeTab === 'qa-activities' && activeSecondaryTab === 'execution' && (
+            <Execution
+              onOpenBugsTab={() => {
+                setSecondaryTabByPrimary((prev) => ({ ...prev, 'qa-activities': 'faults' }));
+                setActiveTab('qa-activities');
+              }}
+            />
+          )}
+          {activeTab === 'qa-activities' && activeSecondaryTab === 'faults' && <Bugs mode="impacts" />}
+          {activeTab === 'planning' && <Management subTab="overview" />}
           {activeTab === 'admin-users' && <Administration />}
-          {activeTab === 'execution' && <Execution onOpenBugsTab={() => setActiveTab('bugs')} />}
-          {activeTab === 'bugs' && <Bugs />}
+          {activeTab === 'execution' && (
+            <Execution
+              onOpenBugsTab={() => {
+                setSecondaryTabByPrimary((prev) => ({ ...prev, 'qa-activities': 'faults' }));
+                setActiveTab('qa-activities');
+              }}
+            />
+          )}
+          {activeTab === 'bugs' && <Bugs mode="impacts" />}
           {activeTab === 'impacts' && <Bugs mode="impacts" />}
         </div>
       </main>

@@ -103,7 +103,7 @@ export default function Projects() {
     };
 
     return (
-        <div className="flex flex-col gap-6 h-full px-4 py-6 font-sans animate-fade-in">
+        <div className="ui-page ui-flat-shell font-sans animate-fade-in">
             {/* Header */}
             <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0">
                 <div>

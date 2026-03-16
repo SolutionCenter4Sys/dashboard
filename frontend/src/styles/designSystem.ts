@@ -2,12 +2,12 @@
 
 export const LayoutStyles = {
   // Container principal
-  pageContainer: "min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-6",
+  pageContainer: "min-h-screen bg-[var(--background)] p-6",
   
   // Header da página
   pageHeader: "mb-8",
   pageTitle: "text-3xl font-light tracking-tight text-white mb-2",
-  pageSubtitle: "text-sm text-slate-400 font-light",
+  pageSubtitle: "text-sm text-[var(--text-secondary)] font-light",
   
   // Cards
   card: "bg-white/[0.02] backdrop-blur-xl border border-white/[0.05] rounded-2xl p-6 hover:bg-white/[0.03] transition-all duration-300",
@@ -15,33 +15,33 @@ export const LayoutStyles = {
   cardHeader: "text-sm font-medium text-slate-300 mb-4 uppercase tracking-wider",
   
   // Inputs
-  input: "w-full bg-white/[0.03] border border-white/[0.08] rounded-lg px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500/30 transition-all",
-  select: "w-full bg-white/[0.03] border border-white/[0.08] rounded-lg px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500/30 transition-all cursor-pointer",
+  input: "w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg px-4 py-2.5 text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[#89BAB1]/35 focus:border-[#89BAB1]/35 transition-all",
+  select: "w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg px-4 py-2.5 text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#89BAB1]/35 focus:border-[#89BAB1]/35 transition-all cursor-pointer",
   
   // Botões
-  btnPrimary: "px-6 py-2.5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white rounded-lg font-medium transition-all duration-200 shadow-lg shadow-blue-500/20 hover:shadow-blue-500/40",
+  btnPrimary: "px-6 py-2.5 bg-[#FF5315] hover:bg-[#e94a10] text-white rounded-lg font-medium transition-all duration-200 shadow-lg shadow-[#FF5315]/30",
   btnSecondary: "px-6 py-2.5 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.1] text-white rounded-lg font-medium transition-all duration-200",
   btnIcon: "p-2.5 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.1] text-white rounded-lg transition-all duration-200",
   
   // Tabelas
   table: "w-full",
-  tableHeader: "text-xs font-medium text-slate-400 uppercase tracking-wider text-left py-3 px-4 border-b border-white/[0.05]",
+  tableHeader: "text-xs font-medium text-[var(--text-secondary)] uppercase tracking-wider text-left py-3 px-4 border-b border-white/[0.05]",
   tableRow: "border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors",
-  tableCell: "py-4 px-4 text-sm text-slate-300",
+  tableCell: "py-4 px-4 text-sm text-[var(--text-primary)]",
   
   // Métricas/Stats
   statCard: "bg-gradient-to-br from-white/[0.03] to-white/[0.01] backdrop-blur-xl border border-white/[0.05] rounded-xl p-4",
-  statLabel: "text-xs font-medium text-slate-400 uppercase tracking-wider mb-2",
+  statLabel: "text-xs font-medium text-[var(--text-secondary)] uppercase tracking-wider mb-2",
   statValue: "text-2xl font-light text-white",
-  statChange: "text-xs text-slate-500 mt-1",
+  statChange: "text-xs text-[var(--text-secondary)] mt-1",
   
   // Badges
   badge: "inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium",
-  badgeSuccess: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
-  badgeWarning: "bg-amber-500/10 text-amber-400 border border-amber-500/20",
-  badgeError: "bg-rose-500/10 text-rose-400 border border-rose-500/20",
-  badgeInfo: "bg-blue-500/10 text-blue-400 border border-blue-500/20",
-  badgeNeutral: "bg-slate-500/10 text-slate-400 border border-slate-500/20",
+  badgeSuccess: "bg-[#89BAB1]/20 text-[#89BAB1] border border-[#89BAB1]/40",
+  badgeWarning: "bg-[#FFE2A9]/20 text-[#FFE2A9] border border-[#FFE2A9]/45",
+  badgeError: "bg-[#FF5315]/15 text-[#FF5315] border border-[#FF5315]/40",
+  badgeInfo: "bg-[#89BAB1]/20 text-[#89BAB1] border border-[#89BAB1]/40",
+  badgeNeutral: "bg-[#FFE2A9]/15 text-[#FFE2A9] border border-[#FFE2A9]/35",
   
   // Dividers
   divider: "border-t border-white/[0.05] my-6",
@@ -59,33 +59,33 @@ export const LayoutStyles = {
 
 export const Colors = {
   primary: {
-    bg: "bg-blue-600",
-    text: "text-blue-400",
-    border: "border-blue-500/20",
-    hover: "hover:bg-blue-600",
+    bg: "bg-[#FF5315]",
+    text: "text-[#FFE2A9]",
+    border: "border-[#FF5315]/35",
+    hover: "hover:bg-[#e94a10]",
   },
   success: {
-    bg: "bg-emerald-600",
-    text: "text-emerald-400",
-    border: "border-emerald-500/20",
-    hover: "hover:bg-emerald-600",
+    bg: "bg-[#89BAB1]",
+    text: "text-[#1f3f3a]",
+    border: "border-[#89BAB1]/40",
+    hover: "hover:bg-[#76a9a0]",
   },
   warning: {
-    bg: "bg-amber-600",
-    text: "text-amber-400",
-    border: "border-amber-500/20",
-    hover: "hover:bg-amber-600",
+    bg: "bg-[#FFE2A9]",
+    text: "text-[#5d4a24]",
+    border: "border-[#FFE2A9]/45",
+    hover: "hover:bg-[#f2d08a]",
   },
   danger: {
-    bg: "bg-rose-600",
-    text: "text-rose-400",
-    border: "border-rose-500/20",
-    hover: "hover:bg-rose-600",
+    bg: "bg-[#FF5315]",
+    text: "text-white",
+    border: "border-[#FF5315]/40",
+    hover: "hover:bg-[#e94a10]",
   },
   neutral: {
-    bg: "bg-slate-600",
-    text: "text-slate-400",
-    border: "border-slate-500/20",
-    hover: "hover:bg-slate-600",
+    bg: "bg-[#222239]",
+    text: "text-[#FFE2A9]",
+    border: "border-[#FFE2A9]/25",
+    hover: "hover:bg-[#2f2f4f]",
   },
 };

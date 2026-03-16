@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Edit3, Save } from 'lucide-react';
 
 const DAILY_STATUS_KEY = 'qa_nexus_daily_status_v1';
+const DAILY_STATUS_MAX_CHARS = 420;
 
 interface DailyStatusBoardProps {
   projectId?: string;
@@ -58,7 +59,8 @@ export function DailyStatusBoard({ projectId }: DailyStatusBoardProps) {
       {isEditing ? (
         <textarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          maxLength={DAILY_STATUS_MAX_CHARS}
+          onChange={(e) => setText(e.target.value.slice(0, DAILY_STATUS_MAX_CHARS))}
           className="w-full min-h-[140px] bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg p-3 text-sm text-[var(--text-primary)]"
           placeholder="- Bullet 1&#10;- Bullet 2&#10;- Bullet 3"
         />
@@ -77,6 +79,11 @@ export function DailyStatusBoard({ projectId }: DailyStatusBoardProps) {
               {expanded ? 'Ver menos' : 'Ver mais'}
             </button>
           )}
+        </div>
+      )}
+      {isEditing && (
+        <div className="mt-2 text-[11px] text-[var(--text-secondary)] text-right">
+          {text.length}/{DAILY_STATUS_MAX_CHARS}
         </div>
       )}
     </div>

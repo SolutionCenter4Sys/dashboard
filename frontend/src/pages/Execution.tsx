@@ -369,19 +369,19 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
     };
 
     return (
-        <div id="execution-content" className="flex flex-col gap-6 h-full px-4 py-6 animate-fade-in">
+        <div id="execution-content" className="ui-page ui-flat-shell animate-fade-in">
 
             {/* Header with Date Selector and actions */}
             <div className="flex flex-col gap-6 shrink-0">
-                <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 min-w-0">
+                <div className="ui-page-header">
                     <div className="flex flex-col min-w-0">
-                        <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">{t('execution_page.execution_menu')}</h1>
-                        <p className="text-sm text-[var(--text-secondary)]">
+                        <h1 className="ui-page-title">{t('execution_page.execution_menu')}</h1>
+                        <p className="ui-page-subtitle">
                             {t('execution_page.manage_daily_executions')}
                         </p>
                     </div>
 
-                    <div className="flex flex-nowrap items-center gap-3 overflow-x-auto pb-1">
+                    <div className="ui-toolbar">
                         <StandardSearchInput
                             value={searchTerm}
                             onChange={setSearchTerm}
@@ -395,7 +395,7 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                 const filename = `Execucao-${activeProject?.nome_projeto || 'Projeto'}-${activeDate}.pdf`;
                                 exportToPDF('execution-content', filename);
                             }}
-                            className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[var(--text-primary)] transition-colors text-sm font-semibold"
+                            className="shrink-0 ui-btn-secondary px-4 py-2 rounded-lg inline-flex items-center gap-2 text-sm font-semibold"
                         >
                             <FileText size={18} />
                             <span>{t('execution_page.daily_report')}</span>
