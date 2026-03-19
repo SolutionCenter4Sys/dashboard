@@ -1,7 +1,6 @@
 import { Save, RefreshCw, AlertTriangle, X } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { useTranslation } from 'react-i18next';
-import { PopupInputField } from '../ui/PopupInputField';
 import type { TestSuite, DailyPlan } from '../../types';
 
 interface PlanningEditorProps {
@@ -84,21 +83,23 @@ export function PlanningEditor({
 
             {/* Header Inputs */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="md:col-span-2">
-                    <PopupInputField
-                        label={t('management_page.suite_title')}
+                <div className="md:col-span-2 flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide">{t('management_page.suite_title')}</label>
+                    <input
                         type="text"
-                        value={formData.nome}
-                        onChange={(value) => onFormChange({ ...formData, nome: value })}
+                        value={formData.nome ?? ''}
+                        onChange={(e) => onFormChange({ ...formData, nome: e.target.value })}
+                        className="bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-orange-500 transition-colors"
                     />
                 </div>
-                <div>
-                    <PopupInputField
-                        label={t('management_page.total_cts')}
+                <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide">{t('management_page.total_cts')}</label>
+                    <input
                         type="number"
                         min={0}
-                        value={formData.total_cts}
-                        onChange={(value) => onFormChange({ ...formData, total_cts: parseInt(value) || 0 })}
+                        value={formData.total_cts ?? ''}
+                        onChange={(e) => onFormChange({ ...formData, total_cts: parseInt(e.target.value) || 0 })}
+                        className="bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-orange-500 transition-colors"
                     />
                 </div>
                 <div className="flex items-end gap-2">
@@ -120,19 +121,21 @@ export function PlanningEditor({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="flex flex-col gap-1">
-                    <PopupInputField
-                        label={t('management_page.start_date')}
+                    <label className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide">{t('management_page.start_date')}</label>
+                    <input
                         type="date"
-                        value={formData.data_inicio}
-                        onChange={(value) => onFormChange({ ...formData, data_inicio: value })}
+                        value={formData.data_inicio ?? ''}
+                        onChange={(e) => onFormChange({ ...formData, data_inicio: e.target.value })}
+                        className="bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-orange-500 transition-colors"
                     />
                 </div>
                 <div className="flex flex-col gap-1">
-                    <PopupInputField
-                        label={t('management_page.end_date')}
+                    <label className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide">{t('management_page.end_date')}</label>
+                    <input
                         type="date"
-                        value={formData.data_fim}
-                        onChange={(value) => onFormChange({ ...formData, data_fim: value })}
+                        value={formData.data_fim ?? ''}
+                        onChange={(e) => onFormChange({ ...formData, data_fim: e.target.value })}
+                        className="bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-orange-500 transition-colors"
                     />
                 </div>
             </div>
@@ -214,27 +217,22 @@ export function PlanningEditor({
                                         <label className="text-[10px] text-[var(--text-secondary)] font-semibold">
                                             {plan.data ? format(parseISO(plan.data), 'dd/MM/yyyy') : `Dia ${i + 1}`}
                                         </label>
-                                        <button
-                                            type="button"
-                                            className={`bg-[var(--input-bg)] border text-[var(--text-primary)] rounded-md p-2 text-center text-lg font-bold focus:outline-none transition-all ${
-                                                !isDistributionValid && hasValue
-                                                    ? 'border-amber-500/50'
-                                                    : 'border-[var(--input-border)]'
-                                            }`}
-                                            onClick={() => {
-                                                const typed = window.prompt(
-                                                    `CTs planejados para ${plan.data ? format(parseISO(plan.data), 'dd/MM/yyyy') : `Dia ${i + 1}`}`,
-                                                    String(plan.planejado ?? 0)
-                                                );
-                                                if (typed === null) return;
-                                                const val = Math.max(0, parseInt(typed) || 0);
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={plan.planejado}
+                                            onChange={(e) => {
+                                                const val = Math.max(0, parseInt(e.target.value) || 0);
                                                 const newDist = [...distribution];
                                                 newDist[i] = { ...newDist[i], planejado: val };
                                                 onDistributionChange(newDist);
                                             }}
-                                        >
-                                            {plan.planejado}
-                                        </button>
+                                            className={`bg-[var(--input-bg)] border text-[var(--text-primary)] rounded-md p-2 text-center text-lg font-bold focus:outline-none transition-all w-full ${
+                                                !isDistributionValid && hasValue
+                                                    ? 'border-amber-500/50 focus:border-amber-400'
+                                                    : 'border-[var(--input-border)] focus:border-orange-500'
+                                            }`}
+                                        />
                                     </div>
                                 );
                             })}

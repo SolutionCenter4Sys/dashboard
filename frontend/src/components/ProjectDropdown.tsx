@@ -147,20 +147,17 @@ export function ProjectDropdown() {
                 ref={triggerRef}
                 onClick={() => setIsOpen(!isOpen)}
                 className={clsx(
-                    "flex items-center gap-3 px-4 py-2.5 rounded-xl border shadow-lg",
+                    "flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold whitespace-nowrap transition-all",
                     activeProject || selectedProjects.length > 0 || isDashboardMode
-                        ? "bg-gradient-to-r from-orange-500/90 to-pink-600/90 border-orange-500/50 hover:from-orange-500 hover:to-pink-600 shadow-orange-500/20"
-                        : "bg-gradient-to-r from-blue-500/90 to-cyan-500/90 border-blue-500/50 hover:from-blue-500 hover:to-cyan-500 shadow-blue-500/20"
+                        ? "bg-gradient-to-r from-orange-500/90 to-pink-600/90 border-orange-500/50 hover:from-orange-500 hover:to-pink-600"
+                        : "bg-gradient-to-r from-blue-500/90 to-cyan-500/90 border-blue-500/50 hover:from-blue-500 hover:to-cyan-500"
                 )}
             >
-                <Briefcase size={18} className="text-white" />
-                <div className="flex flex-col items-start text-left">
-                    <span className="text-xs text-white/80 font-medium">{buttonTitle}</span>
-                    <span className="text-sm font-bold text-white">{buttonSubtitle}</span>
-                </div>
-                <Filter size={15} className="text-white/80" />
-                <ChevronDown size={16} className={clsx(
-                    "text-white/80",
+                <Briefcase size={14} className="text-white/80 shrink-0" />
+                <span className="text-white max-w-[160px] truncate">{buttonSubtitle}</span>
+                <Filter size={13} className="text-white/70 shrink-0" />
+                <ChevronDown size={14} className={clsx(
+                    "text-white/70 shrink-0 transition-transform",
                     isOpen && "rotate-180"
                 )} />
             </button>

@@ -57,7 +57,7 @@ export function HealthExecutiveCard({
                 <StatusIcon className={clsx(compact ? 'w-5 h-5' : 'w-28 h-28', iconClassByTone[tone])} strokeWidth={2.1} />
                 <p className={clsx("kpi-value-glow font-black text-[var(--text-primary)] leading-none mt-1", compact ? "text-xs" : "text-2xl xl:text-3xl")} title={subValue}>{subValue}</p>
                 {!compact ? (
-                    <p className="text-[11px] uppercase font-semibold text-[var(--text-secondary)]/95 truncate mt-1" title={status}>
+                    <p className="text-base xl:text-lg uppercase font-black text-[var(--text-primary)] truncate mt-1 tracking-wide" title={status}>
                         {status}
                     </p>
                 ) : null}

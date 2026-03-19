@@ -45,6 +45,7 @@ type ImportantPointsPayload = Record<
 const IMPORTANT_POINTS_KEY = 'qa_nexus_important_points_v1';
 const KPI_LAYOUT_KEY = 'qa_nexus_kpi_layout_v1';
 const EXECUTED_HISTORY_KEY = 'qa_executed_today_history_v1';
+const STATUS_OVERRIDE_KEY = 'qa_nexus_status_override_v1';
 const SUITES_PER_PAGE = 5;
 const KPI_PRIORITY_KEYS = ['gap', 'bugs_dev'] as const;
 const KPI_OPTIONAL_KEYS = ['realizado', 'total_cts', 'finalizado'] as const;
@@ -139,9 +140,19 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
 
     const [isEditingPoints, setIsEditingPoints] = useState(false);
     const [isEditingKpis, setIsEditingKpis] = useState(false);
+    const [isEditingStatus, setIsEditingStatus] = useState(false);
     const [importantPoints, setImportantPoints] = useState('');
     const [importantMeta, setImportantMeta] = useState<{ updatedAt: string; updatedBy: string } | null>(null);
     const [suitePage, setSuitePage] = useState(1);
+    const [statusOverride, setStatusOverride] = useState<StatusCode | null>(() => {
+        try {
+            const raw = localStorage.getItem(STATUS_OVERRIDE_KEY);
+            if (!raw) return null;
+            return JSON.parse(raw) as StatusCode | null;
+        } catch {
+            return null;
+        }
+    });
     const pointsRef = useRef<HTMLTextAreaElement>(null);
     const suiteOwnershipMap = useMemo(() => getSuiteOwnershipMap(), []);
     const [kpiOrder, setKpiOrder] = useState<KpiKey[]>(() => {
@@ -727,6 +738,21 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
         return statusByCode.prazo;
     }, [suiteRows, filteredBugs, statusByCode]);
 
+    const effectiveStatus = useMemo<StatusMeta>(
+        () => (statusOverride ? statusByCode[statusOverride] : macroStatus),
+        [statusOverride, statusByCode, macroStatus]
+    );
+
+    const saveStatusOverride = (code: StatusCode | null) => {
+        setStatusOverride(code);
+        if (code === null) {
+            localStorage.removeItem(STATUS_OVERRIDE_KEY);
+        } else {
+            localStorage.setItem(STATUS_OVERRIDE_KEY, JSON.stringify(code));
+        }
+        setIsEditingStatus(false);
+    };
+
     useEffect(() => {
         if (filteredProjects.length !== 1) return;
         const projectId = filteredProjects[0].id;
@@ -771,6 +797,13 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     const totalSuitePages = Math.max(1, Math.ceil(suiteRows.length / SUITES_PER_PAGE));
     const paginatedSuiteRows = suiteRows.slice((suitePage - 1) * SUITES_PER_PAGE, suitePage * SUITES_PER_PAGE);
 
+    // Dynamic tick interval: show ~10 labels regardless of data length
+    const burnupTickInterval = useMemo(() => {
+        const len = burnupData.length;
+        if (len <= 15) return 0;
+        return Math.ceil(len / 10) - 1;
+    }, [burnupData.length]);
+
     if (viewMode === 'dashboard' && filteredProjects.length === 0) {
         return (
             <div className="flex flex-col gap-6 h-full px-4 py-6">
@@ -809,65 +842,94 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
 
             {subTab !== 'daily-status' && (
             <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-[var(--text-primary)]">KPIs Executivos</h3>
-                    <button
-                        onClick={() => setIsEditingKpis((prev) => !prev)}
-                        className="text-[11px] px-2.5 py-1 rounded-lg border border-white/10 hover:bg-white/5 text-[var(--text-primary)] transition-all"
-                    >
-                        {isEditingKpis ? 'Concluir edição' : 'Editar KPIs'}
-                    </button>
-                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                    {kpiOrder.map((kpiKey, index) => {
+                    {kpiOrder.map((kpiKey) => {
                         const kpi = topKpiMap[kpiKey];
                         if (!kpi) return null;
                         return (
-                            <div key={kpiKey} className="relative">
-                                <ExecutiveKpiCard
-                                    label={kpi.label}
-                                    value={kpi.value}
-                                    accent={kpi.accent}
-                                    className="min-h-[96px] border border-white/10"
-                                    visual={
-                                        <div className="flex items-center justify-center">
-                                            <Kpi2dIllustration kind={kpi.illustration} />
-                                        </div>
-                                    }
-                                    numericOnly
-                                />
-                                {isEditingKpis && (
-                                    <div className="absolute top-2 right-2 flex items-center gap-1">
-                                        <button
-                                            onClick={() => moveKpi(index, -1)}
-                                            className="px-2 py-0.5 rounded bg-black/40 text-white text-xs disabled:opacity-40"
-                                            disabled={index <= KPI_PRIORITY_KEYS.length}
-                                        >
-                                            ←
-                                        </button>
-                                        <button
-                                            onClick={() => moveKpi(index, 1)}
-                                            className="px-2 py-0.5 rounded bg-black/40 text-white text-xs disabled:opacity-40"
-                                            disabled={index < KPI_PRIORITY_KEYS.length || index === kpiOrder.length - 1}
-                                        >
-                                            →
-                                        </button>
+                            <ExecutiveKpiCard
+                                key={kpiKey}
+                                label={kpi.label}
+                                value={kpi.value}
+                                accent={kpi.accent}
+                                className="min-h-[96px] border border-white/10"
+                                visual={
+                                    <div className="flex items-center justify-center">
+                                        <Kpi2dIllustration kind={kpi.illustration} />
                                     </div>
-                                )}
-                            </div>
+                                }
+                                numericOnly
+                            />
                         );
                     })}
                 </div>
                 {/* Linha 1 - full width: 5 donut cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-10 gap-3">
-                    <HealthExecutiveCard
-                        label={t('dashboard_page.status')}
-                        icon={macroStatus.icon}
-                        status={macroStatus.label}
-                        tone={macroStatus.tone}
-                        subValue={`${metrics.healthScore.toFixed(1)}%`}
-                        className="h-full xl:col-span-2 min-h-[272px]"
-                    />
+                    <div className="relative h-full xl:col-span-2 min-h-[272px]">
+                        <HealthExecutiveCard
+                            label={t('dashboard_page.status')}
+                            icon={effectiveStatus.icon}
+                            status={effectiveStatus.label}
+                            tone={effectiveStatus.tone}
+                            subValue={`${metrics.healthScore.toFixed(1)}%`}
+                            className="h-full"
+                        />
+                        <button
+                            onClick={() => setIsEditingStatus((p) => !p)}
+                            className="absolute top-2 right-2 p-1.5 rounded-lg bg-white/20 hover:bg-white/35 text-white hover:text-white transition-all border border-white/20"
+                            title="Alterar status manualmente"
+                        >
+                            <Edit3 size={12} />
+                        </button>
+                        {isEditingStatus && (
+                            <>
+                                <div
+                                    className="fixed inset-0 z-[149]"
+                                    onClick={() => setIsEditingStatus(false)}
+                                />
+                                <div className="absolute top-10 right-2 z-[150] rounded-xl shadow-2xl p-2 flex flex-col gap-1 min-w-[190px]"
+                                    style={{ background: 'var(--surface)', border: '1px solid var(--card-border)' }}
+                                >
+                                    <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-2 pt-1 pb-2 border-b border-[var(--card-border)]">
+                                        Status do Projeto
+                                    </p>
+                                    {([
+                                        { code: 'prazo',    dot: 'bg-emerald-500' },
+                                        { code: 'risco',    dot: 'bg-yellow-400' },
+                                        { code: 'critico',  dot: 'bg-red-500' },
+                                        { code: 'impedido', dot: 'bg-red-700' },
+                                        { code: 'concluido',dot: 'bg-blue-500' },
+                                    ] as { code: StatusCode; dot: string }[]).map(({ code, dot }) => {
+                                        const s = statusByCode[code];
+                                        const isActive = effectiveStatus.code === code;
+                                        return (
+                                            <button
+                                                key={code}
+                                                onClick={() => saveStatusOverride(code)}
+                                                className={`flex items-center gap-2.5 text-sm px-3 py-2 rounded-lg text-left transition-all font-semibold w-full ${
+                                                    isActive
+                                                        ? 'bg-[var(--card-border)] text-[var(--text-primary)]'
+                                                        : 'hover:bg-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                                }`}
+                                            >
+                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot}`} />
+                                                {s.label}
+                                                {isActive && <span className="ml-auto text-[10px] opacity-60">✓</span>}
+                                            </button>
+                                        );
+                                    })}
+                                    {statusOverride && (
+                                        <button
+                                            onClick={() => saveStatusOverride(null)}
+                                            className="flex items-center gap-2 text-[11px] text-amber-400 hover:text-amber-300 px-3 py-1.5 mt-1 border-t border-[var(--card-border)] transition-colors"
+                                        >
+                                            ↺ Restaurar automático
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
                     <DonutKpiCard
                         label={t('dashboard_page.chart_planned_vs_realized')}
                         centerValue={`${metrics.realPercent.toFixed(1)}%`}
@@ -905,28 +967,27 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                 {/* Linhas 3+4 à esquerda e Pontos Importantes à direita */}
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch">
                     <div className="xl:col-span-9 flex flex-col gap-3">
-                        {/* Linha 3 */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-                            <ExecutiveKpiCard label={t('dashboard_page.stat_total_cts')} value={formatInt(metrics.totalCTs, dateLocale)} accent="violet" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_planned')} value={formatInt(metrics.totalPlanned, dateLocale)} accent="slate" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_finished')} value={formatInt(metrics.totalExecuted, dateLocale)} accent="sky" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_released')} value={formatInt(metrics.totalReleased, dateLocale)} accent="emerald" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_not_released_short')} value={formatInt(metrics.totalNotReleased, dateLocale)} accent="indigo" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.stat_fail')} value={formatInt(metrics.totalFailed, dateLocale)} accent="rose" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_real_percent')} value={`${metrics.realPercent.toFixed(1)}%`} accent="cyan" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_gap')} value={`${metrics.gapCount.toFixed(0)} CTs`} accent={metrics.gapCount > 0 ? 'amber' : 'emerald'} className="h-full min-h-[66px]" numericOnly compact />
+                        {/* Linha A — Indicadores percentuais */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_plan_percent')} value={`${metrics.planPercent.toFixed(1)}%`} accent="indigo" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_gap')} value={`${metrics.gapPercent.toFixed(1)}%`} valueClass={metrics.gapPercent > 0 ? 'text-rose-500' : 'text-emerald-500'} accent={metrics.gapPercent > 0 ? 'rose' : 'emerald'} className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_total_impacts_percent')} value={`${metrics.impactPercent.toFixed(1)}%`} accent="amber" className="h-full min-h-[100px]" numericOnly compact />
                         </div>
 
-                        {/* Linha 4 */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_plan_percent')} value={`${metrics.planPercent.toFixed(1)}%`} accent="indigo" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_real_percent')} value={`${metrics.realPercent.toFixed(1)}%`} accent="sky" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_gap')} value={`${metrics.gapPercent.toFixed(1)}%`} valueClass={metrics.gapPercent > 0 ? 'text-rose-500' : 'text-emerald-500'} accent={metrics.gapPercent > 0 ? 'rose' : 'emerald'} className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_blocked_short')} value={formatInt(metrics.totalBlocked, dateLocale)} accent="amber" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_in_execution_short')} value={formatInt(metrics.totalInExec, dateLocale)} accent="cyan" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_bugs_dev_percent')} value={`${metrics.bugsDevPercent.toFixed(1)}%`} accent="rose" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_replan')} value={formatInt(metrics.replan, dateLocale)} accent="slate" className="h-full min-h-[66px]" numericOnly compact />
-                            <ExecutiveKpiCard label={t('dashboard_page.kpi_total_impacts_percent')} value={`${metrics.impactPercent.toFixed(1)}%`} accent="amber" className="h-full min-h-[66px]" numericOnly compact />
+                        {/* Linha B — Escopo de execução */}
+                        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_planned')} value={formatInt(metrics.totalPlanned, dateLocale)} accent="slate" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_finished')} value={formatInt(metrics.totalExecuted, dateLocale)} accent="sky" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_released')} value={formatInt(metrics.totalReleased, dateLocale)} accent="emerald" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_not_released_short')} value={formatInt(metrics.totalNotReleased, dateLocale)} accent="indigo" className="h-full min-h-[100px]" numericOnly compact />
+                        </div>
+
+                        {/* Linha C — Falhas e qualidade */}
+                        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                            <ExecutiveKpiCard label={t('dashboard_page.stat_fail')} value={formatInt(metrics.totalFailed, dateLocale)} accent="rose" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_blocked_short')} value={formatInt(metrics.totalBlocked, dateLocale)} accent="amber" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_in_execution_short')} value={formatInt(metrics.totalInExec, dateLocale)} accent="cyan" className="h-full min-h-[100px]" numericOnly compact />
+                            <ExecutiveKpiCard label={t('dashboard_page.kpi_replan')} value={formatInt(metrics.replan, dateLocale)} accent="slate" className="h-full min-h-[100px]" numericOnly compact />
                         </div>
                     </div>
 
@@ -954,17 +1015,17 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         </p>
 
                         {isEditingPoints ? (
-                            <div className="bg-white/5 rounded-xl border border-white/10 overflow-hidden flex-1 min-h-0">
+                            <div className="bg-white/5 rounded-xl border border-white/10 overflow-hidden flex-1 min-h-0 flex flex-col">
                                 <MarkdownToolbar textareaRef={pointsRef} value={importantPoints} onChange={setImportantPoints} />
                                 <textarea
                                     ref={pointsRef}
                                     value={importantPoints}
                                     onChange={(e) => setImportantPoints(e.target.value)}
-                                    className="w-full h-full min-h-[90px] p-2 bg-transparent text-xs text-[var(--text-primary)] resize-y focus:outline-none"
+                                    className="w-full flex-1 min-h-[180px] p-3 bg-transparent text-xs text-[var(--text-primary)] resize-none focus:outline-none leading-relaxed"
                                 />
                             </div>
                         ) : (
-                            <div className="bg-white/5 rounded-xl border border-white/5 p-2 text-xs text-[var(--text-secondary)] prose prose-pink light:prose-slate max-w-none flex-1 min-h-0 overflow-auto custom-scrollbar">
+                            <div className="bg-white/5 rounded-xl border border-white/5 p-3 text-xs text-[var(--text-secondary)] prose prose-pink light:prose-slate max-w-none flex-1 min-h-[180px] overflow-auto custom-scrollbar">
                                 <ReactMarkdown>{importantPoints}</ReactMarkdown>
                             </div>
                         )}
@@ -1053,7 +1114,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                             </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--sidebar-border)" vertical={false} />
-                        <XAxis dataKey="name" stroke="var(--text-secondary)" interval={0} angle={-30} textAnchor="end" height={50} />
+                        <XAxis dataKey="name" stroke="var(--text-secondary)" interval={burnupTickInterval} angle={-40} textAnchor="end" height={55} tick={{ fontSize: 11 }} />
                         <YAxis stroke="var(--text-secondary)" domain={[0, 100]} />
                         <Tooltip
                             labelFormatter={(_, payload) => {

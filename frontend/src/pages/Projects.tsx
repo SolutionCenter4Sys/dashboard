@@ -9,6 +9,8 @@ import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { useNotifications } from '../contexts/NotificationContext';
 import { ProjectFormModal } from '../components/projects/ProjectFormModal';
 import { ProjectCard } from '../components/projects/ProjectCard';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 export default function Projects() {
     const { t } = useTranslation();
@@ -29,6 +31,7 @@ export default function Projects() {
     const [editingProject, setEditingProject] = useState<Project | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [hoveredNotificationsProjectId, setHoveredNotificationsProjectId] = useState<string | null>(null);
+    const [confirmDeleteProjectId, setConfirmDeleteProjectId] = useState<string | null>(null);
     const MASTER_ADMIN_EMAIL = 'leticia.goncalves@foursys.com.br';
 
     const canManage = profile?.role === 'Admin' || profile?.role === 'Supervisor';
@@ -86,15 +89,19 @@ export default function Projects() {
         setIsModalOpen(true);
     };
 
-    const handleDelete = async (id: string, e: MouseEvent) => {
+    const handleDelete = (id: string, e: MouseEvent) => {
         e.stopPropagation();
         if (!canDeleteProject) {
-            alert(t('projects_page.delete_master_only'));
+            toast.error(t('projects_page.delete_master_only'));
             return;
         }
-        if (confirm(t('projects_page.confirm_delete_project'))) {
-            await deleteProject(id);
-        }
+        setConfirmDeleteProjectId(id);
+    };
+
+    const doDeleteProject = async () => {
+        if (!confirmDeleteProjectId) return;
+        await deleteProject(confirmDeleteProjectId);
+        setConfirmDeleteProjectId(null);
     };
 
     const handleNew = () => {
@@ -105,24 +112,24 @@ export default function Projects() {
     return (
         <div className="ui-page ui-flat-shell font-sans animate-fade-in">
             {/* Header */}
-            <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0">
-                <div>
-                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">
+            <div className="flex flex-row items-center justify-between gap-4 shrink-0">
+                <div className="min-w-0">
+                    <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight truncate">
                         {t('projects_page.title')}
                     </h1>
                     <p className="text-sm text-[var(--text-secondary)]">{t('projects_page.subtitle')}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                     <StandardSearchInput
                         value={searchTerm}
                         onChange={setSearchTerm}
                         placeholder={t('projects_page.search_placeholder')}
-                        className="max-w-sm w-full"
+                        className="w-64"
                     />
                     {canManage && (
                         <button
                             onClick={handleNew}
-                            className="ui-btn-primary px-6 py-2.5 flex items-center gap-2 font-bold"
+                            className="ui-btn-primary px-6 py-2.5 flex items-center gap-2 font-bold whitespace-nowrap"
                         >
                             <Plus size={20} /> {t('projects_page.new_project')}
                         </button>
@@ -174,6 +181,15 @@ export default function Projects() {
                     }
                     setIsModalOpen(false);
                 }}
+            />
+
+            <ConfirmDialog
+                isOpen={!!confirmDeleteProjectId}
+                title="Excluir projeto"
+                message={`Tem certeza que deseja excluir "${projects.find(p => p.id === confirmDeleteProjectId)?.nome_projeto}"? Esta ação não pode ser desfeita.`}
+                confirmLabel="Excluir"
+                onConfirm={doDeleteProject}
+                onCancel={() => setConfirmDeleteProjectId(null)}
             />
         </div>
     );

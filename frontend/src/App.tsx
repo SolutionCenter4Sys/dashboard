@@ -3,9 +3,10 @@ import { DataProvider, useData } from './contexts/DataContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { useAuth } from './contexts/AuthContext';
 import { Sidebar, type Tab } from './components/Sidebar';
-import { TopBar } from './components/TopBar';
 import { SecondaryNav, type SecondaryTabItem } from './components/SecondaryNav';
+import { ActiveProjectBadge } from './components/ActiveProjectBadge';
 import { AccessibilityWidget } from './components/ui/AccessibilityWidget';
+import { Toaster, toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -50,7 +51,11 @@ function AppContent() {
     execution: [{ id: 'overview', label: 'Execução' }],
     bugs: [{ id: 'overview', label: 'Bugs' }],
     impacts: [{ id: 'overview', label: 'Gestão de Impactos' }],
-    'admin-users': [{ id: 'users', label: 'Usuários' }],
+    'admin-users': [
+      { id: 'users', label: 'Usuários' },
+      { id: 'clients', label: 'Clientes' },
+      { id: 'projects', label: 'Projetos' },
+    ],
   };
 
   const activeSecondaryItems = secondaryItemsByPrimary[activeTab];
@@ -92,7 +97,7 @@ function AppContent() {
     if (isUserQA && adminTabs.includes(activeTab)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab('dashboard');
-      alert(t('app.access_restricted_admin'));
+      toast.error(t('app.access_restricted_admin'));
     }
   }, [activeTab, profile, t]);
 
@@ -130,11 +135,11 @@ function AppContent() {
 
       <main className="flex-1 h-screen overflow-hidden flex flex-col relative">
         <div className="relative z-10">
-          <TopBar />
           <SecondaryNav
             items={activeSecondaryItems}
             activeId={activeSecondaryTab}
             onChange={handleSecondaryTabChange}
+            rightSlot={activeTab === 'dashboard' || activeTab === 'qa-activities' ? <ActiveProjectBadge /> : undefined}
           />
         </div>
 
@@ -152,7 +157,7 @@ function AppContent() {
           )}
           {activeTab === 'qa-activities' && activeSecondaryTab === 'faults' && <Bugs mode="impacts" />}
           {activeTab === 'planning' && <Management subTab="overview" />}
-          {activeTab === 'admin-users' && <Administration />}
+          {activeTab === 'admin-users' && <Administration tab={activeSecondaryTab as 'users' | 'clients' | 'projects'} />}
           {activeTab === 'execution' && (
             <Execution
               onOpenBugsTab={() => {
@@ -167,6 +172,7 @@ function AppContent() {
       </main>
 
       <AccessibilityWidget />
+      <Toaster position="top-right" richColors closeButton duration={4000} />
     </div>
   );
 }

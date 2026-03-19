@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Bell, Building2, Calendar, Edit2, Folder, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +44,18 @@ export function ProjectCard({
     onDismissNotification,
 }: ProjectCardProps) {
     const { t } = useTranslation();
+    const bellRef = useRef<HTMLButtonElement>(null);
+    const [popupStyle, setPopupStyle] = useState<{ top: number; right: number }>({ top: 0, right: 0 });
+
+    useEffect(() => {
+        if (isNotificationsOpen && bellRef.current) {
+            const rect = bellRef.current.getBoundingClientRect();
+            setPopupStyle({
+                top: rect.bottom + 6,
+                right: window.innerWidth - rect.right,
+            });
+        }
+    }, [isNotificationsOpen]);
 
     return (
         <div
@@ -56,33 +69,27 @@ export function ProjectCard({
                 <div className="flex flex-col items-end gap-1.5">
                     <span
                         className={clsx(
-                            'px-2.5 py-0.5 rounded-full text-[10px] font-semibold border tracking-wide',
+                            'px-2.5 py-0.5 rounded-full text-[10px] font-bold border tracking-wide',
                             project.fase === 'Execução'
-                                ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
                                 : project.fase === 'Planejamento'
-                                    ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
-                                    : 'bg-blue-500/10 border-blue-500/20 text-blue-400'
+                                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-400'
+                                    : 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-400'
                         )}
                     >
                         {project.fase}
                     </span>
                     {project.uat_aprovado && (
-                        <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-lg font-semibold border border-emerald-500/20 tracking-wide">
+                        <span className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-lg font-bold border border-emerald-500/30 tracking-wide">
                             UAT ok
                         </span>
                     )}
                     <div
                         className="relative"
-                        onMouseEnter={(e) => {
-                            e.stopPropagation();
-                            onOpenNotifications(project.id);
-                        }}
-                        onMouseLeave={(e) => {
-                            e.stopPropagation();
-                            onOpenNotifications(null);
-                        }}
+                        onClick={(e) => e.stopPropagation()}
                     >
                         <button
+                            ref={bellRef}
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -90,7 +97,8 @@ export function ProjectCard({
                             }}
                             className={clsx(
                                 'relative p-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all',
-                                isNotificationsOpen
+                                // sempre visível se há notificações não lidas ou popup aberto; senão, só no hover
+                                (unreadCount > 0 || isNotificationsOpen)
                                     ? 'opacity-100 pointer-events-auto'
                                     : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
                             )}
@@ -105,7 +113,8 @@ export function ProjectCard({
                         </button>
                         {isNotificationsOpen ? (
                             <div
-                                className="absolute right-0 top-9 z-40 w-80 rounded-xl border border-[var(--input-border)] bg-[var(--sidebar-bg)] shadow-2xl p-3"
+                                className="fixed z-[9999] w-80 rounded-xl border border-[var(--input-border)] bg-[var(--sidebar-bg)] shadow-2xl p-3"
+                                style={{ top: popupStyle.top, right: popupStyle.right }}
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 <div className="flex items-center justify-between mb-2">

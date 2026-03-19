@@ -23,6 +23,7 @@ import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { useNotifications } from '../contexts/NotificationContext';
 import { QuickBugModal } from '../components/execution/QuickBugModal';
 import { PopupInputField } from '../components/ui/PopupInputField';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 interface ExecutionProps {
     onOpenBugsTab?: () => void;
@@ -48,6 +49,7 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
     const [showSuccess, setShowSuccess] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [showQuickBugModal, setShowQuickBugModal] = useState(false);
+    const [confirmDeleteSuiteId, setConfirmDeleteSuiteId] = useState<string | null>(null);
 
     // Active project and client info
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -313,8 +315,13 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
     const handleDeleteSuite = async (suiteId: string) => {
         const suite = projectSuites.find((s) => s.id === suiteId);
         if (!suite) return;
-        if (!window.confirm(t('execution_page.confirm_delete_suite', { suite: suite.nome }))) return;
+        setConfirmDeleteSuiteId(suiteId);
+    };
 
+    const doDeleteSuite = async () => {
+        if (!confirmDeleteSuiteId) return;
+        const suiteId = confirmDeleteSuiteId;
+        setConfirmDeleteSuiteId(null);
         await deleteSuite(suiteId);
         if (selectedSuiteId === suiteId) {
             setSelectedSuiteId('');
@@ -374,7 +381,7 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
             {/* Header with Date Selector and actions */}
             <div className="flex flex-col gap-6 shrink-0">
                 <div className="ui-page-header">
-                    <div className="flex flex-col min-w-0">
+                    <div className="min-w-0">
                         <h1 className="ui-page-title">{t('execution_page.execution_menu')}</h1>
                         <p className="ui-page-subtitle">
                             {t('execution_page.manage_daily_executions')}
@@ -401,20 +408,17 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                             <span>{t('execution_page.daily_report')}</span>
                         </button>
 
-                        {/* Native Date Picker Styled */}
-                        <div className="relative group shrink-0 min-w-[220px]">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <Calendar size={18} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors" />
-                            </div>
-                            <div className="pl-7">
-                                <PopupInputField
-                                    label={t('execution_page.date') || 'Data'}
-                                    type="date"
-                                    value={activeDate}
-                                    onChange={setActiveDate}
-                                />
-                            </div>
-                        </div>
+                        {/* Date Picker */}
+                        <label className="relative group shrink-0 flex items-center gap-2 bg-[var(--input-bg)] border border-[var(--input-border)] hover:border-orange-500/50 rounded-lg px-3 py-2 cursor-pointer transition-colors min-w-[200px]">
+                            <Calendar size={16} className="text-[var(--text-secondary)] group-hover:text-orange-400 transition-colors shrink-0" />
+                            <span className="text-xs text-[var(--text-secondary)] font-medium shrink-0">Data:</span>
+                            <input
+                                type="date"
+                                value={activeDate}
+                                onChange={(e) => setActiveDate(e.target.value)}
+                                className="flex-1 bg-transparent text-[var(--text-primary)] text-sm font-semibold focus:outline-none cursor-pointer min-w-0"
+                            />
+                        </label>
                     </div>
                 </div>
 
@@ -422,18 +426,13 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                 {todaysSuites.length > 0 && (
                     <div className="ui-block rounded-3xl p-6 border border-[var(--card-border)]">
                         <div className="flex items-center justify-between mb-4">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-blue-500/20 rounded-xl">
-                                    <Calendar size={20} className="text-blue-400" />
-                                </div>
-                                <div>
-                                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                                        📅 {t('execution_page.planned_executions_today')}
-                                    </h3>
-                                    <p className="text-xs text-[var(--text-secondary)]">
-                                        {isToday(new Date(activeDate)) ? t('execution_page.current_date') : format(new Date(activeDate), 'dd/MM/yyyy')} • {todaysSuites.length} {t('execution_page.suites_count', { count: todaysSuites.length })}
-                                    </p>
-                                </div>
+                            <div>
+                                <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                                    {t('execution_page.planned_executions_today')}
+                                </h3>
+                                <p className="text-xs text-[var(--text-secondary)]">
+                                    {isToday(new Date(activeDate)) ? t('execution_page.current_date') : format(new Date(activeDate), 'dd/MM/yyyy')} • {t('execution_page.suites_count', { count: todaysSuites.length })}
+                                </p>
                             </div>
                             <span className="text-xs font-bold text-[var(--text-secondary)] bg-[var(--surface)] px-3 py-1 rounded-full border border-[var(--card-border)]">
                                 {t('execution_page.priority')}
@@ -531,140 +530,13 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                     </div>
                 )}
 
-                {/* Active Execution Input Card - Appears when a suite is selected */}
-                {selectedSuiteId && plan && (
-                    <div className="w-full max-w-7xl mx-auto animate-in slide-in-from-top-4 duration-300">
-                        {/* Cabeçalho estilo modal */}
-                        <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-t-2xl p-5 shadow-lg">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-4 text-white">
-                                    <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
-                                        <Pencil size={20} />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-lg font-bold">{t('execution_page.editing_execution')}</h3>
-                                        <div className="flex items-center gap-2 text-xs text-blue-100 mt-0.5">
-                                            <span className="font-semibold">{projectSuites.find(s => s.id === selectedSuiteId)?.nome}</span>
-                                            <span className="w-1 h-1 rounded-full bg-blue-200" />
-                                            <span>{format(new Date(activeDate), 'dd/MM/yyyy')}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <button
-                                        onClick={() => setShowQuickBugModal(true)}
-                                        className="flex items-center gap-2 px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-all backdrop-blur-sm border border-white/20"
-                                    >
-                                        <BugIcon size={16} />
-                                        {t('bugs_page.report_bug')}
-                                    </button>
-                                    <button
-                                        onClick={() => setSelectedSuiteId('')}
-                                        className="w-9 h-9 hover:bg-white/20 rounded-xl transition-all flex items-center justify-center text-white"
-                                        title={t('execution_page.close_panel')}
-                                    >
-                                        <X size={20} />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className={clsx(
-                            "rounded-2xl p-6 border relative shadow-xl transition-all",
-                            hasCriticalIssues 
-                                ? "bg-[var(--card-bg)] border-orange-500/40 shadow-orange-500/10"
-                                : "bg-[var(--card-bg)] border-[var(--card-border)] backdrop-blur-xl"
-                        )}>
-                            {hasCriticalIssues && (
-                                <div className="absolute top-5 right-5 flex items-center gap-2 text-orange-500 text-xs font-bold bg-orange-50 dark:bg-orange-500/10 px-3 py-1.5 rounded-full border border-orange-500/30 shadow-sm">
-                                    <AlertCircle size={14} className="animate-pulse" />
-                                    {t('execution_page.issues_detected')}
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-4 gap-6 mb-6">
-                                {/* Campo Total Executado - Estilo Modal */}
-                                <div className="col-span-4">
-                                    <label className="text-xs font-bold text-[var(--text-secondary)] tracking-wide mb-2 block uppercase">
-                                        {t('execution_page.total_executed')}
-                                    </label>
-                                    <PopupInputField
-                                        label={t('execution_page.total_executed')}
-                                        type="number"
-                                        min={0}
-                                        value={plan.executado}
-                                        onChange={(raw) => setPlan(prev => prev ? ({
-                                            ...prev,
-                                            executado: parseInt(raw) || 0
-                                        }) : null)}
-                                    />
-                                </div>
-                                </div>
-
-                            {/* Divider */}
-                            <div className="relative my-6">
-                                <div className="absolute inset-0 flex items-center">
-                                    <div className="w-full border-t border-[var(--card-border)]"></div>
-                                </div>
-                                <div className="relative flex justify-center text-xs">
-                                    <span className="bg-[var(--card-bg)] px-3 py-1 text-[var(--text-secondary)] font-semibold rounded-full border border-[var(--card-border)]">
-                                        {t('execution_page.status_distribution')}
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Status Cards - Grid com melhor espaçamento */}
-                            <div className="grid grid-cols-4 gap-4">
-                                <StatusInput label={t('execution_page.status_pass')} field="passado" />
-                                <StatusInput label={t('execution_page.status_fail')} field="falha" />
-                                <StatusInput label={t('execution_page.status_blocked')} field="bloqueado" />
-                                <StatusInput label={t('execution_page.status_na')} field="na" />
-                                <StatusInput label={t('execution_page.status_canceled')} field="cancelado" />
-                                <StatusInput label={t('execution_page.in_execution')} field="em_execucao" />
-                                <StatusInput label={t('execution_page.released')} field="liberado" />
-                                <StatusInput label={t('execution_page.not_released')} field="nao_liberado" />
-                            </div>
-
-                            {/* Botão Salvar - Estilo mais profissional */}
-                            <div className="mt-6 pt-6 border-t border-[var(--card-border)] flex justify-end gap-3">
-                                <button
-                                    onClick={() => setSelectedSuiteId('')}
-                                    className="px-6 py-3 rounded-xl font-semibold text-sm tracking-wide transition-all border-2 border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]"
-                                >
-                                    {t('common.cancel')}
-                                </button>
-                                <button
-                                    disabled={isSaving || showSuccess || !isDistributionValid}
-                                    onClick={handleSave}
-                                    className={clsx(
-                                        "px-8 py-3 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center gap-2 shadow-lg",
-                                        !isDistributionValid
-                                            ? "bg-gray-300 dark:bg-gray-500 cursor-not-allowed opacity-60 text-gray-500 dark:text-white"
-                                            : showSuccess
-                                                ? "bg-emerald-500 text-white shadow-emerald-500/30"
-                                                : "bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-500/30"
-                                    )}
-                                >
-                                    {isSaving ? (
-                                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                    ) : showSuccess ? (
-                                        <Check size={16} />
-                                    ) : (
-                                        <Save size={16} />
-                                    )}
-                                    {showSuccess ? (t('common.saved') || 'Salvo!') : t('common.save')}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
 
                 {/* Other Suites List View */}
                 {otherSuites.length > 0 && (
-                    <div className="flex-1 glass-panel rounded-3xl p-6 border border-white/10 overflow-hidden flex flex-col">
-                        <div className="flex items-center justify-between mb-4 px-2">
-                            <h3 className="text-lg font-bold text-[var(--text-primary)]">{t('execution_page.other_project_suites')}</h3>
-                            <span className="text-xs text-[var(--text-secondary)] bg-white/5 px-3 py-1 rounded-full border border-white/5">
+                    <div className="ui-table-shell flex-1 flex flex-col overflow-hidden">
+                        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--card-border)]">
+                            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('execution_page.other_project_suites')}</h3>
+                            <span className="text-xs text-[var(--text-secondary)]">
                                 {otherSuites.length} Suítes
                             </span>
                         </div>
@@ -790,6 +662,140 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                 </div>
             </div>
 
+            {/* Execution Input Modal */}
+            {selectedSuiteId && plan && (
+                <div
+                    className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+                    onClick={() => setSelectedSuiteId('')}
+                >
+                    <div
+                        className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Header */}
+                        <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-t-2xl p-5 shadow-lg">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-4 text-white">
+                                    <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
+                                        <Pencil size={20} />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-lg font-bold">{t('execution_page.editing_execution')}</h3>
+                                        <div className="flex items-center gap-2 text-xs text-blue-100 mt-0.5">
+                                            <span className="font-semibold">{projectSuites.find(s => s.id === selectedSuiteId)?.nome}</span>
+                                            <span className="w-1 h-1 rounded-full bg-blue-200" />
+                                            <span>{format(new Date(activeDate), 'dd/MM/yyyy')}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        onClick={() => setShowQuickBugModal(true)}
+                                        className="flex items-center gap-2 px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-all backdrop-blur-sm border border-white/20"
+                                    >
+                                        <BugIcon size={16} />
+                                        {t('bugs_page.report_bug')}
+                                    </button>
+                                    <button
+                                        onClick={() => setSelectedSuiteId('')}
+                                        className="w-9 h-9 hover:bg-white/20 rounded-xl transition-all flex items-center justify-center text-white"
+                                        title={t('execution_page.close_panel')}
+                                    >
+                                        <X size={20} />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Body */}
+                        <div className={clsx(
+                            "rounded-b-2xl p-6 border-x border-b relative shadow-xl transition-all",
+                            hasCriticalIssues
+                                ? "bg-[var(--card-bg)] border-orange-500/40 shadow-orange-500/10"
+                                : "bg-[var(--card-bg)] border-[var(--card-border)]"
+                        )}>
+                            {hasCriticalIssues && (
+                                <div className="absolute top-5 right-5 flex items-center gap-2 text-orange-500 text-xs font-bold bg-orange-50 dark:bg-orange-500/10 px-3 py-1.5 rounded-full border border-orange-500/30 shadow-sm">
+                                    <AlertCircle size={14} className="animate-pulse" />
+                                    {t('execution_page.issues_detected')}
+                                </div>
+                            )}
+
+                            <div className="mb-6">
+                                <label className="text-xs font-bold text-[var(--text-secondary)] tracking-wide mb-2 block uppercase">
+                                    {t('execution_page.total_executed')}
+                                </label>
+                                <PopupInputField
+                                    label={t('execution_page.total_executed')}
+                                    type="number"
+                                    min={0}
+                                    value={plan.executado}
+                                    onChange={(raw) => setPlan(prev => prev ? ({
+                                        ...prev,
+                                        executado: parseInt(raw) || 0
+                                    }) : null)}
+                                />
+                            </div>
+
+                            {/* Divider */}
+                            <div className="relative my-6">
+                                <div className="absolute inset-0 flex items-center">
+                                    <div className="w-full border-t border-[var(--card-border)]"></div>
+                                </div>
+                                <div className="relative flex justify-center text-xs">
+                                    <span className="bg-[var(--card-bg)] px-3 py-1 text-[var(--text-secondary)] font-semibold rounded-full border border-[var(--card-border)]">
+                                        {t('execution_page.status_distribution')}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Status Grid */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                                <StatusInput label={t('execution_page.status_pass')} field="passado" />
+                                <StatusInput label={t('execution_page.status_fail')} field="falha" />
+                                <StatusInput label={t('execution_page.status_blocked')} field="bloqueado" />
+                                <StatusInput label={t('execution_page.status_na')} field="na" />
+                                <StatusInput label={t('execution_page.status_canceled')} field="cancelado" />
+                                <StatusInput label={t('execution_page.in_execution')} field="em_execucao" />
+                                <StatusInput label={t('execution_page.released')} field="liberado" />
+                                <StatusInput label={t('execution_page.not_released')} field="nao_liberado" />
+                            </div>
+
+                            {/* Footer Actions */}
+                            <div className="mt-6 pt-6 border-t border-[var(--card-border)] flex justify-end gap-3">
+                                <button
+                                    onClick={() => setSelectedSuiteId('')}
+                                    className="px-6 py-3 rounded-xl font-semibold text-sm tracking-wide transition-all border-2 border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]"
+                                >
+                                    {t('common.cancel')}
+                                </button>
+                                <button
+                                    disabled={isSaving || showSuccess || !isDistributionValid}
+                                    onClick={handleSave}
+                                    className={clsx(
+                                        "px-8 py-3 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center gap-2 shadow-lg",
+                                        !isDistributionValid
+                                            ? "bg-gray-300 dark:bg-gray-500 cursor-not-allowed opacity-60 text-gray-500 dark:text-white"
+                                            : showSuccess
+                                                ? "bg-emerald-500 text-white shadow-emerald-500/30"
+                                                : "bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-500/30"
+                                    )}
+                                >
+                                    {isSaving ? (
+                                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                    ) : showSuccess ? (
+                                        <Check size={16} />
+                                    ) : (
+                                        <Save size={16} />
+                                    )}
+                                    {showSuccess ? (t('common.saved') || 'Salvo!') : t('common.save')}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <QuickBugModal
                 isOpen={showQuickBugModal}
                 selectedSuiteId={selectedSuiteId}
@@ -799,6 +805,14 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                 onClose={() => setShowQuickBugModal(false)}
             />
 
+            <ConfirmDialog
+                isOpen={!!confirmDeleteSuiteId}
+                title="Excluir suíte"
+                message={`Tem certeza que deseja excluir "${projectSuites.find(s => s.id === confirmDeleteSuiteId)?.nome}"? Esta ação não pode ser desfeita.`}
+                confirmLabel="Excluir"
+                onConfirm={doDeleteSuite}
+                onCancel={() => setConfirmDeleteSuiteId(null)}
+            />
         </div>
     );
 }

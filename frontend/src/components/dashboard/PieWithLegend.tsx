@@ -32,12 +32,12 @@ export function PieWithLegend({ data, totalLabel }: PieWithLegendProps) {
                     </div>
                 </div>
             </div>
-            <div className="grid grid-cols-1 gap-1">
+            <div className="grid grid-cols-1 gap-1.5">
                 {data.slice(0, 6).map((d) => (
-                    <div key={d.name} className="flex items-center gap-2 text-xs">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} />
-                        <span className="text-[var(--text-secondary)] truncate flex-1">{d.name}</span>
-                        <span className="font-bold text-[var(--text-primary)]">{d.value}</span>
+                    <div key={d.name} className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
+                        <span className="text-sm text-[var(--text-secondary)] truncate flex-1">{d.name}</span>
+                        <span className="text-sm font-bold text-[var(--text-primary)]">{d.value}</span>
                     </div>
                 ))}
             </div>

@@ -1,4 +1,5 @@
 import { X, Mail, Edit2, AlertCircle, Save, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import type { UserRole } from './CreateUserModal';
 
@@ -38,9 +39,9 @@ export function EditUserModal({ isOpen, editingUser, isUpdating, getRoleBadge, o
                     const email = formData.get('email') as string;
                     const role = formData.get('role') as UserRole;
                     const resetPassword = formData.get('resetPassword') === 'on';
-                    if (!email || !role) { alert('Preencha todos os campos obrigatórios'); return; }
+                    if (!email || !role) { toast.error('Preencha todos os campos obrigatórios'); return; }
                     if (editingUser.email === 'leticia.goncalves@foursys.com.br') {
-                        alert('❌ Não é possível editar a conta Master Admin!'); return;
+                        toast.error('Não é possível editar a conta Master Admin!'); return;
                     }
                     onSubmit({ email, role, resetPassword });
                 }} className="space-y-4">
