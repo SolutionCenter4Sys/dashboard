@@ -2,14 +2,14 @@ import { clsx } from 'clsx';
 import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 const accentClass: Record<string, string> = {
-    slate: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    sky: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    indigo: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    emerald: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    amber: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    rose: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    cyan: 'bg-[var(--card-bg)] border-[var(--card-border)]',
-    violet: 'bg-[var(--card-bg)] border-[var(--card-border)]',
+    slate: 'bg-[var(--card-bg)] border-white/[0.07]',
+    sky: 'bg-[var(--card-bg)] border-white/[0.07]',
+    indigo: 'bg-[var(--card-bg)] border-white/[0.07]',
+    emerald: 'bg-[var(--card-bg)] border-white/[0.07]',
+    amber: 'bg-[var(--card-bg)] border-white/[0.07]',
+    rose: 'bg-[var(--card-bg)] border-white/[0.07]',
+    cyan: 'bg-[var(--card-bg)] border-white/[0.07]',
+    violet: 'bg-[var(--card-bg)] border-white/[0.07]',
 };
 
 interface DonutKpiCardProps {

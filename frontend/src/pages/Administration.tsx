@@ -5,7 +5,7 @@ import {
     apiUpdateUser,
     apiSendWelcomeEmail,
 } from '../services/api';
-import { UserPlus, Mail, CheckCircle2, Building2, Folder, Plus } from 'lucide-react';
+import { UserPlus, Mail, CheckCircle2, Plus } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { clsx } from 'clsx';
@@ -13,6 +13,7 @@ import type { Client, Project } from '../types';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { useTranslation } from 'react-i18next';
 import { ClientModal } from '../components/administration/ClientModal';
+import { toast } from 'sonner';
 import { ProjectModal } from '../components/administration/ProjectModal';
 import { CreateUserModal } from '../components/administration/CreateUserModal';
 import { EditUserModal } from '../components/administration/EditUserModal';
@@ -29,9 +30,13 @@ interface EditUserData {
 
 type AdminTab = 'users' | 'clients' | 'projects';
 
-export default function Administration() {
+interface AdministrationProps {
+    tab?: AdminTab;
+}
+
+export default function Administration({ tab = 'users' }: AdministrationProps) {
     const { t } = useTranslation();
-    const [activeTab, setActiveTab] = useState<AdminTab>('users');
+    const activeTab = tab;
     const { profile: currentUserProfile } = useAuth();
     const {
         clients, projects,
@@ -59,6 +64,11 @@ export default function Administration() {
         if (activeTab === 'users') {
             fetchProfiles();
         }
+    }, [activeTab]);
+
+    // reset search when tab changes
+    useEffect(() => {
+        setSearchTerm('');
     }, [activeTab]);
 
     const fetchProfiles = async () => {
@@ -134,12 +144,12 @@ export default function Administration() {
 
 💡 Usuário notificado das mudanças!`;
 
-            alert(successMessage);
+            toast.success(successMessage.split('\n')[0].replace('✅ ', ''));
 
         } catch (err: unknown) {
             console.error('❌ Erro ao editar usuário:', err);
             const errorMessage = err instanceof Error ? err.message : 'Erro desconhecido';
-            alert(`❌ ERRO AO EDITAR USUÁRIO\n\n${errorMessage}\n\nVerifique se o backend está rodando em http://localhost:3001`);
+            toast.error(`Erro ao editar usuário: ${errorMessage}`);
         } finally {
             setIsUpdating(false);
         }
@@ -167,23 +177,7 @@ export default function Administration() {
                 ? '\n\n📧 E-MAIL ENVIADO COM SUCESSO!\n✅ Usuário receberá as credenciais por e-mail em alguns segundos'
                 : `\n\n⚠️ ATENÇÃO: E-mail não foi enviado\nMotivo: ${emailResult.error}\n\n💡 Envie as credenciais manualmente para o usuário`;
 
-            alert(`✅ USUÁRIO CRIADO COM SUCESSO!
-
-📧 Email: ${email}
-🔑 Senha temporária: ${tempPassword}
-👤 Perfil: ${role}
-
-🔐 SEGURANÇA:
-✓ Senha criptografada com bcrypt no banco de dados
-✓ Email confirmado automaticamente${emailStatus}
-
-⚠️ IMPORTANTE:
-1. ✍️ ANOTE ESTA SENHA (caso o e-mail não chegue)
-2. 📧 Usuário receberá e-mail em: ${email}
-3. ✅ Pode fazer login imediatamente em: ${window.location.origin}
-4. 🔄 Recomende trocar a senha no primeiro acesso
-
-💡 Verifique a caixa de entrada (e spam) do usuário!`);
+            toast.success(`Usuário criado: ${email} — Senha temporária: ${tempPassword}`);
 
             fetchProfiles();
             setIsUserModalOpen(false);
@@ -191,7 +185,7 @@ export default function Administration() {
         } catch (err: unknown) {
             console.error('❌ Error creating user:', err);
             const errorMessage = err instanceof Error ? err.message : 'Erro desconhecido';
-            alert(`❌ ERRO AO CRIAR USUÁRIO\n\n${errorMessage}\n\nVerifique se o backend está rodando em http://localhost:3001`);
+            toast.error(`Erro ao criar usuário: ${errorMessage}`);
         } finally {
             setIsUpdating(false);
         }
@@ -211,21 +205,6 @@ export default function Administration() {
     const filteredProjects = projects.filter((p: Project) => p.nome_projeto.toLowerCase().includes(searchTerm.toLowerCase()) ||
         clients.find((c: Client) => c.id === p.cliente_id)?.nome.toLowerCase().includes(searchTerm.toLowerCase()));
 
-    const TabButton = ({ id, label, icon: Icon }: { id: AdminTab, label: string, icon: React.ElementType }) => (
-        <button
-            onClick={() => { setActiveTab(id); setSearchTerm(''); }}
-            className={clsx(
-                "flex items-center gap-2 px-6 py-3 rounded-xl transition-all font-bold text-sm",
-                activeTab === id
-                    ? "bg-blue-600 text-white shadow-lg shadow-blue-500/20"
-                    : "text-[var(--text-secondary)] hover:bg-white/5"
-            )}
-        >
-            <Icon size={18} />
-            {label}
-        </button>
-    );
-
     return (
         <div className="ui-page ui-flat-shell font-sans">
             <div className="ui-page-header">
@@ -235,13 +214,6 @@ export default function Administration() {
                     </h1>
                     <p className="ui-page-subtitle">{t('administration_page.subtitle')}</p>
                 </div>
-            </div>
-
-            {/* Tabs Selector */}
-            <div className="ui-card w-fit p-2 flex gap-2">
-                <TabButton id="users" label={t('administration_page.users_tab')} icon={UserPlus} />
-                <TabButton id="clients" label={t('administration_page.clients_tab')} icon={Building2} />
-                <TabButton id="projects" label={t('administration_page.projects_tab')} icon={Folder} />
             </div>
 
             {/* Toolbar */}

@@ -20,6 +20,8 @@ import { exportToPDF } from '../services/ExportService';
 import { apiGetProjectUsers } from '../services/api';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { BugFormModal } from '../components/bugs/BugFormModal';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 const COLORS = {
     severidade: {
@@ -61,6 +63,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
     const [currentPage, setCurrentPage] = useState(1);
     const BUGS_PER_PAGE = 10;
     const [projectUserEmails, setProjectUserEmails] = useState<string[]>([]);
+    const [confirmDeleteBugId, setConfirmDeleteBugId] = useState<string | null>(null);
 
     const openCreateBugForm = (clearPendingDraft: boolean = true) => {
         if (clearPendingDraft) setPendingDraft(null);
@@ -195,17 +198,21 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
             openEditBugForm(firstIncomplete, true);
             return;
         }
-        alert(t('bugs_page.no_pending_bugs'));
+        toast.info(t('bugs_page.no_pending_bugs'));
     };
 
     const handleDelete = (id: string) => {
         if (!canDelete) {
-            alert(t('bugs_page.delete_access_denied'));
+            toast.error(t('bugs_page.delete_access_denied'));
             return;
         }
-        if (window.confirm(t('bugs_page.confirm_delete_bug'))) {
-            deleteBug(id);
-        }
+        setConfirmDeleteBugId(id);
+    };
+
+    const doDeleteBug = () => {
+        if (!confirmDeleteBugId) return;
+        deleteBug(confirmDeleteBugId);
+        setConfirmDeleteBugId(null);
     };
 
     useEffect(() => {
@@ -277,49 +284,35 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4 shrink-0">
+            <div className="flex flex-wrap gap-3 shrink-0">
                 {mode === 'impacts' && (
-                    <div className="glass-panel p-4 rounded-2xl border border-orange-500/30 bg-orange-500/10 flex items-center justify-between">
-                        <div className="flex flex-col gap-1">
-                            <span className="text-[10px] font-semibold text-orange-300 tracking-wide">BUGS TOTAIS</span>
-                            <span className="text-2xl font-black text-orange-400">{projectBugs.length}</span>
-                        </div>
+                    <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">BUGS TOTAIS</span>
+                        <span className="text-2xl font-black text-[var(--text-primary)]">{projectBugs.length}</span>
                     </div>
                 )}
-                <div className="glass-panel p-4 rounded-2xl border border-white/5 flex items-center justify-between">
-                    <div className="flex flex-col gap-1">
-                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide">{t('bugs_page.mttr_average')}</span>
-                        <span className="text-xl font-black text-emerald-400">{bugMetrics.mttr}</span>
-                    </div>
+                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.mttr_average')}</span>
+                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.mttr}</span>
                 </div>
-                <div className="glass-panel p-4 rounded-2xl border border-white/5 flex items-center justify-between">
-                    <div className="flex flex-col gap-1">
-                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide">{t('bugs_page.active_aging')}</span>
-                        <span className="text-xl font-black text-rose-400">{bugMetrics.aging}</span>
-                    </div>
+                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.active_aging')}</span>
+                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.aging}</span>
                 </div>
-                <div className="glass-panel p-4 rounded-2xl border border-white/5 flex items-center justify-between">
-                    <div className="flex flex-col gap-1">
-                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide">{t('bugs_page.resolved')}</span>
-                        <span className="text-xl font-black text-blue-400">{bugMetrics.resolvedCount}</span>
-                    </div>
+                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.resolved')}</span>
+                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.resolvedCount}</span>
                 </div>
-                <div className="glass-panel p-4 rounded-2xl border border-white/5 flex items-center justify-between">
-                    <div className="flex flex-col gap-1">
-                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide">{t('bugs_page.backlog')}</span>
-                        <span className="text-xl font-black text-amber-400">{bugMetrics.activeCount}</span>
-                    </div>
+                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.backlog')}</span>
+                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.activeCount}</span>
                 </div>
-                <div 
-                    className="glass-panel p-4 rounded-2xl border border-white/5 flex items-center justify-between"
+                <div
+                    className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]"
                     title={t('bugs_page.total_pending_bugs_title')}
                 >
-                    <div className="flex flex-col gap-1">
-                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide">⚠️ {t('bugs_page.pending')}</span>
-                        <span className={`text-xl font-black ${bugMetrics.incompleteCount > 0 ? 'text-amber-400 animate-pulse' : 'text-gray-500'}`}>
-                            {bugMetrics.incompleteCount}
-                        </span>
-                    </div>
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">⚠️ {t('bugs_page.pending')}</span>
+                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.incompleteCount}</span>
                 </div>
             </div>
 
@@ -371,14 +364,13 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                     )}
                 </div>
 
-                <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-[var(--text-primary)]">{t('bugs_page.all_bugs')}</h4>
-                    <span className="text-xs text-[var(--text-secondary)]">
-                        {t('bugs_page.records_count', { count: orderedProjectBugs.length })}
-                    </span>
-                </div>
-
-                <div className="ui-table-shell flex flex-col flex-1 min-h-[320px] border-white/5">
+                <div className="ui-table-shell flex flex-col flex-1">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--card-border)]">
+                        <h4 className="text-sm font-bold text-[var(--text-primary)]">{t('bugs_page.all_bugs')}</h4>
+                        <span className="text-xs text-[var(--text-secondary)]">
+                            {t('bugs_page.records_count', { count: orderedProjectBugs.length })}
+                        </span>
+                    </div>
                     <div className="overflow-x-auto overflow-y-auto flex-1 custom-scrollbar">
                         <table className="w-full text-left border-collapse">
                             <thead>
@@ -517,12 +509,12 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                         </table>
                     </div>
                     {orderedProjectBugs.length > 0 && (
-                        <div className="flex items-center justify-between px-4 py-3 border-t border-white/10 bg-white/5">
+                        <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--card-border)]">
                             <button
                                 type="button"
                                 onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                                 disabled={currentPage === 1}
-                                className="text-xs px-3 py-1.5 rounded-md border border-white/10 bg-white/5 text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="text-xs px-3 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--surface)] transition-colors"
                             >
                                 Anterior
                             </button>
@@ -533,7 +525,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                                 type="button"
                                 onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                                 disabled={currentPage === totalPages}
-                                className="text-xs px-3 py-1.5 rounded-md border border-white/10 bg-white/5 text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="text-xs px-3 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--surface)] transition-colors"
                             >
                                 Próxima
                             </button>
@@ -543,12 +535,12 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
 
                 {/* Estatísticas Inline - Substituindo Gráficos */}
                 <div className="grid grid-cols-2 gap-6 shrink-0">
-                    <div className="glass-panel p-6 rounded-2xl border border-white/5">
-                        <h4 className="text-xs font-semibold text-[var(--text-secondary)] tracking-wide mb-4 flex items-center gap-2">
-                            <PieChartIcon size={14} />
-                            DISTRIBUIÇÃO POR SEVERIDADE
-                        </h4>
-                        <div className="space-y-3">
+                    <div className="ui-table-shell">
+                        <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--card-border)]">
+                            <PieChartIcon size={14} className="text-[var(--text-secondary)]" />
+                            <h4 className="text-xs font-semibold text-[var(--text-secondary)] tracking-wide">DISTRIBUIÇÃO POR SEVERIDADE</h4>
+                        </div>
+                        <div className="p-4 space-y-3">
                             {severityData.map((item) => (
                                 <div key={item.name} className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
@@ -564,12 +556,12 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                         </div>
                     </div>
 
-                    <div className="glass-panel p-6 rounded-2xl border border-white/5">
-                        <h4 className="text-xs font-semibold text-[var(--text-secondary)] tracking-wide mb-4 flex items-center gap-2">
-                            <PieChartIcon size={14} />
-                            DISTRIBUIÇÃO POR STATUS
-                        </h4>
-                        <div className="space-y-3">
+                    <div className="ui-table-shell">
+                        <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--card-border)]">
+                            <PieChartIcon size={14} className="text-[var(--text-secondary)]" />
+                            <h4 className="text-xs font-semibold text-[var(--text-secondary)] tracking-wide">DISTRIBUIÇÃO POR STATUS</h4>
+                        </div>
+                        <div className="p-4 space-y-3">
                             {statusData.map((item) => (
                                 <div key={item.name} className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
@@ -604,6 +596,15 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                         setIsPendingFlowActive(false);
                     }
                 }}
+            />
+
+            <ConfirmDialog
+                isOpen={!!confirmDeleteBugId}
+                title="Excluir bug"
+                message="Tem certeza que deseja excluir este bug? Esta ação não pode ser desfeita."
+                confirmLabel="Excluir"
+                onConfirm={doDeleteBug}
+                onCancel={() => setConfirmDeleteBugId(null)}
             />
         </div>
     );

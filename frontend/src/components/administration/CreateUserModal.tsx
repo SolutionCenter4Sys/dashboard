@@ -1,4 +1,5 @@
 import { X, Mail, Shield, AlertCircle, UserPlus, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 export type UserRole = 'Admin' | 'Supervisor' | 'User QA';
 
@@ -29,7 +30,7 @@ export function CreateUserModal({ isOpen, isUpdating, onClose, onSubmit }: Creat
                     const formData = new FormData(e.currentTarget);
                     const email = formData.get('email') as string;
                     const role = formData.get('role') as UserRole;
-                    if (!email || !role) { alert('Preencha todos os campos'); return; }
+                    if (!email || !role) { toast.error('Preencha todos os campos'); return; }
                     onSubmit(email, role);
                 }} className="space-y-4">
                     <div>

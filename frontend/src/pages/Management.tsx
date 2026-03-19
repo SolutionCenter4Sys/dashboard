@@ -14,6 +14,8 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tool
 import { ImportService } from '../services/ImportService';
 import { supabase } from '../supabase';
 import { PopupInputField } from '../components/ui/PopupInputField';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 interface ManagementProps {
     subTab?: string;
@@ -53,6 +55,8 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     const [processarCapacidade, setProcessarCapacidade] = useState<number>(1);
     const [importPreviewCount, setImportPreviewCount] = useState<number>(0);
     const [waitingTimeline, setWaitingTimeline] = useState<WaitingTimelineRow[]>([]);
+    const [confirmDeleteSuiteId, setConfirmDeleteSuiteId] = useState<string | null>(null);
+    const [confirmPublishSuite, setConfirmPublishSuite] = useState<TestSuite | null>(null);
     const spreadsheetInputRef = useRef<HTMLInputElement>(null);
     const SUITES_PER_PAGE = 10;
 
@@ -151,17 +155,18 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         setIsPlanningEditorOpen(true);
     };
 
-    const handleDeleteSuite = async (suiteId: string) => {
-        const suite = suites.find((s) => s.id === suiteId);
-        if (!suite) return;
+    const handleDeleteSuite = (suiteId: string) => {
+        setConfirmDeleteSuiteId(suiteId);
+    };
 
-        if (!window.confirm(t('management_page.confirm_delete_suite', { suite: suite.nome }))) return;
-
-        await deleteSuite(suiteId);
-        if (selectedSuiteId === suiteId) {
+    const doDeleteSuite = async () => {
+        if (!confirmDeleteSuiteId) return;
+        await deleteSuite(confirmDeleteSuiteId);
+        if (selectedSuiteId === confirmDeleteSuiteId) {
             setSelectedSuiteId(null);
             setIsPlanningEditorOpen(false);
         }
+        setConfirmDeleteSuiteId(null);
     };
 
     const saveTeamConfig = async () => {
@@ -174,10 +179,10 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         };
         const { error } = await supabase.from('configuracao_time').upsert(payload, { onConflict: 'projeto_id' });
         if (error) {
-            alert(`Erro ao salvar capacidade do time: ${error.message}`);
+            toast.error(`Erro ao salvar capacidade do time: ${error.message}`);
             return;
         }
-        alert('Configuração de capacidade salva.');
+        toast.success('Configuração de capacidade salva.');
     };
 
     const handleImportPlanningSpreadsheet = async (file: File) => {
@@ -185,7 +190,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
             const rows = await ImportService.parseSpreadsheet(file);
             setImportPreviewCount(rows.length);
             if (rows.length === 0) {
-                alert('Planilha vazia ou sem linhas de dados.');
+                toast.error('Planilha vazia ou sem linhas de dados.');
                 return;
             }
 
@@ -200,10 +205,10 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
 
             const total = totalFromColumn > 0 ? totalFromColumn : rows.length;
             setFormData((prev) => ({ ...prev, total_cts: total }));
-            alert(`Planilha importada. Total sugerido para planejamento: ${total} CTs.`);
+            toast.success(`Planilha importada. Total sugerido: ${total} CTs.`);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            alert(`Erro ao importar planilha: ${message}`);
+            toast.error(`Erro ao importar planilha: ${message}`);
         }
     };
 
@@ -252,10 +257,8 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
             ? ctsPorDiaBase + (falhasDistribuidas * metaReteste)
             : ctsPorDiaBase;
         if (processarCapacidade === 1 && capacidadeDia > 0 && necessidadeComReteste > capacidadeDia) {
-            alert(
-                `⚠️ Risco de capacidade: necessidade diária ${necessidadeComReteste.toFixed(1)} CT/dia ` +
-                `(meta ${ctsPorDiaBase} + falhas ${falhasDistribuidas} x ${metaReteste}) ` +
-                `> capacidade ${capacidadeDia.toFixed(1)} CT/dia.`
+            toast.warning(
+                `Risco de capacidade: necessidade ${necessidadeComReteste.toFixed(1)} CT/dia > capacidade ${capacidadeDia.toFixed(1)} CT/dia.`
             );
         }
         
@@ -313,7 +316,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
 
     const handleSave = async () => {
         if (!formData.nome || !activeProjectId) {
-            alert(t('management_page.select_project_and_title'));
+            toast.error(t('management_page.select_project_and_title'));
             return;
         }
 
@@ -322,102 +325,92 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
             const totalExecuted = distribution.reduce((acc, curr) => acc + (curr.executado || 0), 0);
             const expectedTotal = totalExecuted > 0 ? totalExecuted : (formData.total_cts || 0);
             const referenceLabel = totalExecuted > 0 ? 'executado' : 'planejado';
-            
-            alert(
-                `❌ Erro de Validação:\n\n` +
-                `Total distribuído: ${totalPlanned} CTs\n` +
-                `Total ${referenceLabel}: ${expectedTotal} CTs\n` +
-                `Diferença: ${distributionDiff > 0 ? '+' : ''}${distributionDiff} CTs\n\n` +
-                `⚠️ Ajuste os valores antes de salvar para garantir que o total redistribuído seja exatamente ${expectedTotal} CTs.`
-            );
+            toast.error(`Total distribuído (${totalPlanned}) ≠ total ${referenceLabel} (${expectedTotal}). Diferença: ${distributionDiff > 0 ? '+' : ''}${distributionDiff} CTs.`);
             return;
         }
 
-        // Map status to DB enum: 'Não Iniciado', 'Em Progresso', 'Concluído'
-        const dbStatus = formData.status === 'Planejamento' ? 'Não Iniciado' :
-            formData.status === 'Em Progresso' ? 'Em Progresso' : 'Concluído';
+        try {
+            // Map status to DB enum: 'Não Iniciado', 'Em Progresso', 'Concluído'
+            const dbStatus = formData.status === 'Planejamento' ? 'Não Iniciado' :
+                formData.status === 'Em Progresso' ? 'Em Progresso' : 'Concluído';
 
-        const suiteToSave: Omit<TestSuite, 'id'> = {
-            nome: formData.nome || t('common.new'),
-            total_cts: formData.total_cts || 0,
-            data_inicio: formData.data_inicio || new Date().toISOString().split('T')[0],
-            data_fim: formData.data_fim || new Date().toISOString().split('T')[0],
-            status: dbStatus,
-            status_publicacao: selectedSuiteId ? (formData.status_publicacao ?? 'draft') : 'draft',
-            publicado_em: selectedSuiteId ? (formData.publicado_em ?? null) : null,
-            projeto_id: activeProjectId,
-        };
+            const suiteToSave: Omit<TestSuite, 'id'> = {
+                nome: formData.nome || t('common.new'),
+                total_cts: formData.total_cts || 0,
+                data_inicio: formData.data_inicio || new Date().toISOString().split('T')[0],
+                data_fim: formData.data_fim || new Date().toISOString().split('T')[0],
+                status: dbStatus,
+                status_publicacao: selectedSuiteId ? (formData.status_publicacao ?? 'draft') : 'draft',
+                publicado_em: selectedSuiteId ? (formData.publicado_em ?? null) : null,
+                projeto_id: activeProjectId,
+            };
 
-        let suiteId = selectedSuiteId;
+            let suiteId = selectedSuiteId;
 
-        if (selectedSuiteId) {
-            await updateSuite({ ...suiteToSave, id: selectedSuiteId });
-        } else {
-            const newSuite = await addSuite(suiteToSave);
-            if (newSuite) {
-                suiteId = newSuite.id;
-                setSelectedSuiteId(suiteId);
-            }
-        }
-
-        // Save Distribution with ALL CTs defaulting to N/A
-        if (distribution.length > 0 && suiteId) {
-            const plansWithDefaults = distribution.map(d => {
-                // Check if this is a NEW plan (temp ID) or existing plan
-                const isNewPlan = d.id.toString().includes('.');
-                
-                if (isNewPlan) {
-                    // NEW PLAN: execution starts empty; QA fills manually in Execution tab.
-                    return {
-                        ...d,
-                        suite_id: suiteId as string,
-                        executado: 0,
-                        na: 0,
-                        passado: 0,
-                        falha: 0,
-                        bloqueado: 0,
-                        cancelado: 0,
-                        em_execucao: 0,
-                        liberado: 0,
-                        nao_liberado: 0
-                    };
-                } else {
-                    // EXISTING PLAN: Keep existing execution data, just update suite_id
-                    return {
-                        ...d,
-                        suite_id: suiteId as string
-                    };
+            if (selectedSuiteId) {
+                await updateSuite({ ...suiteToSave, id: selectedSuiteId });
+            } else {
+                const newSuite = await addSuite(suiteToSave);
+                if (newSuite) {
+                    suiteId = newSuite.id;
+                    setSelectedSuiteId(suiteId);
                 }
-            });
+            }
 
-            // Remove temp IDs before sending to Supabase
-            const plansToUpload = plansWithDefaults.map(({ id, ...rest }) =>
-                id.toString().includes('.') ? rest : { id, ...rest }
-            );
+            // Save Distribution
+            if (distribution.length > 0 && suiteId) {
+                const plansWithDefaults = distribution.map(d => {
+                    const isNewPlan = d.id.toString().includes('.');
+                    if (isNewPlan) {
+                        return {
+                            ...d,
+                            suite_id: suiteId as string,
+                            executado: 0, na: 0, passado: 0, falha: 0,
+                            bloqueado: 0, cancelado: 0, em_execucao: 0,
+                            liberado: 0, nao_liberado: 0
+                        };
+                    }
+                    return { ...d, suite_id: suiteId as string };
+                });
 
-            await saveDailyPlans(plansToUpload as DailyPlan[]);
+                const plansToUpload = plansWithDefaults.map(({ id, ...rest }) =>
+                    id.toString().includes('.') ? rest : { id, ...rest }
+                );
+
+                await saveDailyPlans(plansToUpload as DailyPlan[]);
+            }
+
+            if (suiteId && profile?.email) {
+                const existingOwnership = getSuiteOwnership(suiteId);
+                upsertSuiteOwnership({
+                    suiteId,
+                    creatorEmail: existingOwnership?.creatorEmail || profile.email,
+                    editorEmail: profile.email,
+                });
+            }
+
+            toast.success(t('management_page.saved_success'));
+            setIsPlanningEditorOpen(false);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Erro desconhecido ao salvar.';
+            toast.error(`Erro ao salvar: ${message}`);
+            console.error('handleSave error:', err);
         }
-
-        if (suiteId && profile?.email) {
-            const existingOwnership = getSuiteOwnership(suiteId);
-            upsertSuiteOwnership({
-                suiteId,
-                creatorEmail: existingOwnership?.creatorEmail || profile.email,
-                editorEmail: profile.email,
-            });
-        }
-
-            alert(t('management_page.saved_success'));
     };
 
-    const handlePublishSuite = async (suite: TestSuite) => {
-        if (!window.confirm(`Publicar o planejamento da suíte "${suite.nome}"?`)) return;
+    const handlePublishSuite = (suite: TestSuite) => {
+        setConfirmPublishSuite(suite);
+    };
+
+    const doPublishSuite = async () => {
+        if (!confirmPublishSuite) return;
         await updateSuite({
-            ...suite,
+            ...confirmPublishSuite,
             status_publicacao: 'published',
             publicado_em: new Date().toISOString(),
         });
-        alert('Planejamento publicado com sucesso.');
+        toast.success('Planejamento publicado com sucesso.');
+        setConfirmPublishSuite(null);
     };
 
     // VALIDAÇÃO: Verifica se o total redistribuído corresponde ao esperado
@@ -779,9 +772,16 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                                     {suiteTotals[suite.id]?.blocked ?? 0}
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
-                                                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold">
-                                                        {suite.status}
-                                                    </span>
+                                                    <select
+                                                        value={suite.status}
+                                                        onChange={(e) => { void updateSuite({ ...suite, status: e.target.value }); }}
+                                                        className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30 cursor-pointer hover:bg-blue-500/30 transition-colors outline-none"
+                                                        title="Alterar status manualmente"
+                                                    >
+                                                        <option value="Não Iniciado">Não Iniciado</option>
+                                                        <option value="Em Progresso">Em Progresso</option>
+                                                        <option value="Concluído">Concluído</option>
+                                                    </select>
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
                                                     <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
@@ -878,6 +878,25 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                     </>
                 )}
             </div>
+
+            <ConfirmDialog
+                isOpen={!!confirmDeleteSuiteId}
+                title="Excluir suíte"
+                message={`Tem certeza que deseja excluir "${suites.find(s => s.id === confirmDeleteSuiteId)?.nome}"? Esta ação não pode ser desfeita.`}
+                confirmLabel="Excluir"
+                onConfirm={doDeleteSuite}
+                onCancel={() => setConfirmDeleteSuiteId(null)}
+            />
+
+            <ConfirmDialog
+                isOpen={!!confirmPublishSuite}
+                title="Publicar planejamento"
+                message={`Publicar o planejamento da suíte "${confirmPublishSuite?.nome}"?`}
+                confirmLabel="Publicar"
+                variant="warning"
+                onConfirm={doPublishSuite}
+                onCancel={() => setConfirmPublishSuite(null)}
+            />
         </div>
     );
 }

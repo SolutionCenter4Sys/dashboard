@@ -165,7 +165,7 @@
   }
 
   .ui-page-header {
-    @apply rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[var(--glass-shadow)] p-4 flex flex-col xl:flex-row xl:justify-between xl:items-center gap-4 shrink-0 min-w-0;
+    @apply rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[var(--glass-shadow)] p-4 flex flex-row items-center justify-between gap-4 shrink-0 min-w-0;
   }
 
   .ui-page-title {
@@ -177,7 +177,7 @@
   }
 
   .ui-toolbar {
-    @apply flex flex-wrap items-center gap-3;
+    @apply flex items-center gap-3 shrink-0;
   }
 
   .ui-card {

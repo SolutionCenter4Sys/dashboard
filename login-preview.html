@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QA Dashboard — Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── CSS Variables ── */
+    :root {
+      --accent:       #FF5315;
+      --accent-dark:  #e04510;
+      --transition:   0.3s ease;
+    }
+
+    [data-theme="light"] {
+      --bg:           #FAFAF8;
+      --bg-card:      #FFFFFF;
+      --text-primary: #0D1B2A;
+      --text-secondary: #6B7280;
+      --text-muted:   #9CA3AF;
+      --border:       #E5E7EB;
+      --input-bg:     #F9FAFB;
+      --input-border: #D1D5DB;
+      --shadow:       0 4px 6px -1px rgba(0,0,0,.07), 0 2px 4px -2px rgba(0,0,0,.05);
+      --shadow-lg:    0 20px 60px -10px rgba(0,0,0,.12);
+      --deco-bg1:     #FFF5EE;
+      --deco-bg2:     #FFE8D6;
+      --pill-inactive-bg:     transparent;
+      --pill-inactive-border: #D1D5DB;
+      --pill-inactive-text:   #6B7280;
+      --metric-bg:    rgba(255,255,255,0.85);
+      --metric-shadow: 0 8px 24px rgba(0,0,0,.10);
+    }
+
+    [data-theme="dark"] {
+      --bg:           #0D1B2A;
+      --bg-card:      rgba(255,255,255,0.06);
+      --text-primary: #FFFFFF;
+      --text-secondary: #CBD5E1;
+      --text-muted:   #64748B;
+      --border:       rgba(255,255,255,0.10);
+      --input-bg:     rgba(255,255,255,0.05);
+      --input-border: rgba(255,255,255,0.12);
+      --shadow:       0 4px 6px -1px rgba(0,0,0,.4);
+      --shadow-lg:    0 20px 60px -10px rgba(0,0,0,.5);
+      --deco-bg1:     #0D1B2A;
+      --deco-bg2:     #0D1B2A;
+      --pill-inactive-bg:     rgba(255,255,255,0.05);
+      --pill-inactive-border: rgba(255,255,255,0.15);
+      --pill-inactive-text:   #94A3B8;
+      --metric-bg:    rgba(13,27,42,0.80);
+      --metric-shadow: 0 8px 24px rgba(0,0,0,.40);
+    }
+
+    /* ── Base ── */
+    html, body {
+      height: 100%;
+      font-family: 'Nunito', sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      transition: background var(--transition), color var(--transition);
+    }
+
+    /* ── Layout ── */
+    .page {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Form side — 60% */
+    .form-side {
+      flex: 0 0 60%;
+      display: flex;
+      flex-direction: column;
+      padding: 28px 48px 36px;
+      background: var(--bg);
+      transition: background var(--transition);
+      overflow-y: auto;
+    }
+
+    /* Deco side — 40% */
+    .deco-side {
+      flex: 0 0 40%;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, var(--deco-bg1) 0%, var(--deco-bg2) 100%);
+      transition: background var(--transition);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ── Top Controls ── */
+    .top-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 40px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #FF5315 0%, #FF8A50 100%);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 4px 12px rgba(255,83,21,0.35);
+    }
+    .logo-name {
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--text-primary);
+      transition: color var(--transition);
+      letter-spacing: -0.3px;
+    }
+    .logo-name span { color: var(--accent); }
+
+    .controls-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Language pill group */
+    .lang-group {
+      display: flex;
+      background: var(--pill-inactive-bg);
+      border: 1px solid var(--pill-inactive-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+      transition: background var(--transition), border-color var(--transition);
+    }
+    .lang-btn {
+      font-family: 'Nunito', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      background: transparent;
+      color: var(--pill-inactive-text);
+      transition: background var(--transition), color var(--transition);
+    }
+    .lang-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(255,83,21,0.4);
+    }
+
+    /* Theme toggle */
+    .theme-toggle {
+      font-family: 'Nunito', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--pill-inactive-border);
+      background: var(--pill-inactive-bg);
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background var(--transition), border-color var(--transition), color var(--transition);
+    }
+    .theme-toggle:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ── Form Card ── */
+    .form-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 420px;
+    }
+
+    .form-heading {
+      margin-bottom: 32px;
+    }
+    .form-heading .eyebrow {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      margin-bottom: 8px;
+    }
+    .form-heading h1 {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--text-primary);
+      line-height: 1.2;
+      letter-spacing: -0.5px;
+      transition: color var(--transition);
+    }
+    .form-heading h1 .name {
+      color: var(--accent);
+    }
+    .form-heading p {
+      margin-top: 8px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      transition: color var(--transition);
+    }
+
+    /* Input group */
+    .input-group {
+      margin-bottom: 18px;
+    }
+    .input-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      transition: color var(--transition);
+    }
+    .input-wrap {
+      position: relative;
+    }
+    .input-wrap input {
+      width: 100%;
+      padding: 13px 16px;
+      font-family: 'Nunito', sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      background: var(--input-bg);
+      border: 1.5px solid var(--input-border);
+      border-radius: 12px;
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color var(--transition), background var(--transition), color var(--transition), box-shadow var(--transition);
+    }
+    .input-wrap input::placeholder {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .input-wrap input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255,83,21,0.15);
+    }
+    .input-wrap.has-icon input {
+      padding-right: 46px;
+    }
+    .input-icon {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      transition: color var(--transition);
+      padding: 4px;
+    }
+    .input-icon:hover { color: var(--accent); }
+
+    .forgot-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: -8px;
+      margin-bottom: 24px;
+    }
+    .forgot-link {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      text-decoration: none;
+      transition: opacity 0.2s;
+    }
+    .forgot-link:hover { opacity: 0.75; }
+
+    /* Submit button */
+    .btn-submit {
+      width: 100%;
+      padding: 14px;
+      font-family: 'Nunito', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      color: #fff;
+      background: linear-gradient(135deg, #FF5315 0%, #FF8A50 100%);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+      box-shadow: 0 6px 20px rgba(255,83,21,0.40);
+      transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-submit:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(255,83,21,0.50);
+      filter: brightness(1.05);
+    }
+    .btn-submit:active {
+      transform: translateY(0);
+      box-shadow: 0 4px 12px rgba(255,83,21,0.35);
+    }
+    .btn-arrow { font-size: 20px; transition: transform 0.2s; }
+    .btn-submit:hover .btn-arrow { transform: translateX(4px); }
+
+    .form-footer {
+      margin-top: 28px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      transition: color var(--transition);
+    }
+
+    /* ── Decorative Side ── */
+    /* Dark orb */
+    [data-theme="dark"] .deco-side {
+      background: #0D1B2A;
+    }
+
+    .deco-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0;
+      transition: opacity var(--transition);
+      pointer-events: none;
+    }
+    [data-theme="dark"] .deco-orb { opacity: 1; }
+
+    .orb-orange {
+      width: 340px; height: 340px;
+      background: radial-gradient(circle, rgba(255,83,21,0.55) 0%, transparent 70%);
+      top: -60px; right: -60px;
+    }
+    .orb-teal {
+      width: 280px; height: 280px;
+      background: radial-gradient(circle, rgba(20,184,166,0.40) 0%, transparent 70%);
+      bottom: -40px; left: -40px;
+    }
+    .orb-mid {
+      width: 200px; height: 200px;
+      background: radial-gradient(circle, rgba(255,83,21,0.20) 0%, transparent 70%);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* 3D shapes light */
+    .shapes-wrap {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .shape {
+      position: absolute;
+      border-radius: 16px;
+      opacity: 0;
+      transition: opacity var(--transition);
+    }
+    [data-theme="light"] .shape { opacity: 1; }
+
+    .shape-1 {
+      width: 90px; height: 90px;
+      background: linear-gradient(135deg, #FF5315 0%, #FF8A50 100%);
+      top: 12%; left: 10%;
+      border-radius: 24px;
+      transform: rotate(15deg);
+      box-shadow: 0 16px 40px rgba(255,83,21,0.25);
+      animation: float1 6s ease-in-out infinite;
+    }
+    .shape-2 {
+      width: 60px; height: 60px;
+      background: linear-gradient(135deg, #FB923C 0%, #FDBA74 100%);
+      top: 20%; right: 14%;
+      border-radius: 50%;
+      box-shadow: 0 12px 30px rgba(251,146,60,0.20);
+      animation: float2 7s ease-in-out infinite;
+    }
+    .shape-3 {
+      width: 110px; height: 110px;
+      background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%) rotate(-20deg);
+      border-radius: 28px;
+      box-shadow: 0 16px 40px rgba(252,211,77,0.20);
+      animation: float3 8s ease-in-out infinite;
+    }
+    .shape-4 {
+      width: 70px; height: 70px;
+      background: linear-gradient(135deg, #FF5315 0%, #FF6B35 100%);
+      bottom: 18%; right: 10%;
+      border-radius: 20px;
+      transform: rotate(-12deg);
+      box-shadow: 0 12px 30px rgba(255,83,21,0.22);
+      animation: float1 9s ease-in-out infinite reverse;
+    }
+    .shape-5 {
+      width: 44px; height: 44px;
+      background: linear-gradient(135deg, #FED7AA 0%, #FDBA74 100%);
+      bottom: 28%; left: 8%;
+      border-radius: 50%;
+      animation: float2 5s ease-in-out infinite;
+    }
+
+    /* 3D orb dark */
+    .deco-orb-3d {
+      position: absolute;
+      width: 220px; height: 220px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%,
+        rgba(255,150,80,0.9) 0%,
+        rgba(255,83,21,0.7) 30%,
+        rgba(180,40,10,0.5) 60%,
+        transparent 100%);
+      box-shadow:
+        0 0 60px 20px rgba(255,83,21,0.30),
+        0 0 120px 40px rgba(255,83,21,0.12),
+        inset 0 -20px 40px rgba(0,0,0,0.3);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      transition: opacity var(--transition);
+      animation: pulse-orb 4s ease-in-out infinite;
+    }
+    [data-theme="dark"] .deco-orb-3d { opacity: 1; }
+
+    /* Metrics cards */
+    .metrics-wrap {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .metric-card {
+      position: absolute;
+      background: var(--metric-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 18px;
+      box-shadow: var(--metric-shadow);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
+    }
+
+    .metric-icon {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .metric-icon.orange { background: rgba(255,83,21,0.15); }
+    .metric-icon.teal   { background: rgba(20,184,166,0.15); }
+    .metric-icon.purple { background: rgba(139,92,246,0.15); }
+
+    .metric-value {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--text-primary);
+      line-height: 1;
+      transition: color var(--transition);
+    }
+    .metric-value.orange { color: #FF5315; }
+    .metric-value.teal   { color: #14B8A6; }
+    .metric-value.purple { color: #8B5CF6; }
+
+    .metric-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.3;
+      margin-top: 2px;
+      transition: color var(--transition);
+    }
+
+    .metric-card:nth-child(1) {
+      top: 16%; left: 8%;
+      animation: float1 6s ease-in-out infinite;
+    }
+    .metric-card:nth-child(2) {
+      top: 40%; right: 6%;
+      animation: float2 7.5s ease-in-out infinite;
+    }
+    .metric-card:nth-child(3) {
+      bottom: 18%; left: 12%;
+      animation: float3 5.5s ease-in-out infinite;
+    }
+
+    /* ── Animations ── */
+    @keyframes float1 {
+      0%, 100% { transform: translateY(0px) rotate(15deg); }
+      50%       { transform: translateY(-14px) rotate(15deg); }
+    }
+    @keyframes float2 {
+      0%, 100% { transform: translateY(0px); }
+      50%       { transform: translateY(-10px); }
+    }
+    @keyframes float3 {
+      0%, 100% { transform: translate(-50%,-50%) rotate(-20deg); }
+      50%       { transform: translate(-50%, calc(-50% - 12px)) rotate(-20deg); }
+    }
+    @keyframes pulse-orb {
+      0%, 100% { box-shadow: 0 0 60px 20px rgba(255,83,21,0.30), 0 0 120px 40px rgba(255,83,21,0.12), inset 0 -20px 40px rgba(0,0,0,0.3); }
+      50%       { box-shadow: 0 0 80px 30px rgba(255,83,21,0.45), 0 0 160px 60px rgba(255,83,21,0.18), inset 0 -20px 40px rgba(0,0,0,0.3); }
+    }
+    @keyframes metric-float {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-8px); }
+    }
+
+    /* ── Divider line inside deco ── */
+    .deco-label {
+      position: absolute;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-align: center;
+      white-space: nowrap;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      transition: color var(--transition);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .page { flex-direction: column; }
+      .form-side { flex: none; width: 100%; padding: 24px 28px 32px; }
+      .deco-side  { flex: none; width: 100%; height: 280px; order: -1; }
+      .metric-card:nth-child(3) { display: none; }
+    }
+    @media (max-width: 500px) {
+      .form-side { padding: 20px 20px 28px; }
+      .form-heading h1 { font-size: 22px; }
+    }
+  </style>
+</head>
+
+<body>
+<div class="page">
+
+  <!-- ── FORM SIDE ── -->
+  <div class="form-side">
+    <div class="top-controls">
+      <!-- Logo -->
+      <div class="logo">
+        <div class="logo-icon">🎯</div>
+        <span class="logo-name">QA<span>dash</span></span>
+      </div>
+
+      <!-- Right controls -->
+      <div class="controls-right">
+        <!-- Language -->
+        <div class="lang-group" role="group" aria-label="Idioma">
+          <button class="lang-btn active" data-lang="pt" onclick="setLang('pt')">PT</button>
+          <button class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+          <button class="lang-btn" data-lang="es" onclick="setLang('es')">ES</button>
+        </div>
+        <!-- Theme -->
+        <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()" aria-label="Alternar tema">
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel">Escuro</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Form Card -->
+    <div class="form-card">
+      <div class="form-heading">
+        <div class="eyebrow" data-i18n="eyebrow">Portal de Qualidade</div>
+        <h1><span data-i18n="title">Bem-vindo de volta,</span> <span class="name" data-i18n="name">Luísa</span><span data-i18n="titleDot">.</span></h1>
+        <p data-i18n="subtitle">Faça login para acessar o painel de QA.</p>
+      </div>
+
+      <form onsubmit="handleLogin(event)" novalidate>
+        <!-- Email -->
+        <div class="input-group">
+          <label for="email" data-i18n="emailLabel">E-mail</label>
+          <div class="input-wrap">
+            <input
+              id="email"
+              type="email"
+              autocomplete="email"
+              data-i18n-placeholder="emailPlaceholder"
+              placeholder="seu@email.com"
+              required
+            />
+          </div>
+        </div>
+
+        <!-- Password -->
+        <div class="input-group">
+          <label for="password" data-i18n="passwordLabel">Senha</label>
+          <div class="input-wrap has-icon">
+            <input
+              id="password"
+              type="password"
+              autocomplete="current-password"
+              data-i18n-placeholder="passwordPlaceholder"
+              placeholder="••••••••"
+              required
+            />
+            <button type="button" class="input-icon" onclick="togglePassword()" id="eyeBtn" aria-label="Mostrar senha">
+              <!-- Eye icon -->
+              <svg id="eyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="eyeClosed" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Forgot -->
+        <div class="forgot-row">
+          <a href="#" class="forgot-link" data-i18n="forgot">Esqueci minha senha</a>
+        </div>
+
+        <!-- Submit -->
+        <button type="submit" class="btn-submit">
+          <span data-i18n="btnLogin">Entrar</span>
+          <span class="btn-arrow">→</span>
+        </button>
+      </form>
+
+      <p class="form-footer" data-i18n="footer">
+        Não tem acesso? Solicite ao administrador.
+      </p>
+    </div>
+  </div>
+
+  <!-- ── DECO SIDE ── -->
+  <div class="deco-side">
+    <!-- Dark orbs -->
+    <div class="deco-orb orb-orange"></div>
+    <div class="deco-orb orb-teal"></div>
+    <div class="deco-orb orb-mid"></div>
+
+    <!-- Dark 3D orb -->
+    <div class="deco-orb-3d"></div>
+
+    <!-- Light shapes -->
+    <div class="shapes-wrap">
+      <div class="shape shape-1"></div>
+      <div class="shape shape-2"></div>
+      <div class="shape shape-3"></div>
+      <div class="shape shape-4"></div>
+      <div class="shape shape-5"></div>
+    </div>
+
+    <!-- Floating metric cards -->
+    <div class="metrics-wrap">
+      <div class="metric-card">
+        <div class="metric-icon orange">✅</div>
+        <div>
+          <div class="metric-value orange">94%</div>
+          <div class="metric-label" data-i18n="metric1">Cobertura de Testes</div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon teal">📉</div>
+        <div>
+          <div class="metric-value teal">−70%</div>
+          <div class="metric-label" data-i18n="metric2">Defeitos em Produção</div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon purple">⚡</div>
+        <div>
+          <div class="metric-value purple">3×</div>
+          <div class="metric-label" data-i18n="metric3">Velocidade de Entrega</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom label -->
+    <div class="deco-label" data-i18n="decoLabel">Powered by QAdash · v2.0</div>
+  </div>
+
+</div>
+
+<script>
+  /* ── i18n ── */
+  const translations = {
+    pt: {
+      eyebrow:            'Portal de Qualidade',
+      title:              'Bem-vindo de volta,',
+      name:               'Luísa',
+      titleDot:           '.',
+      subtitle:           'Faça login para acessar o painel de QA.',
+      emailLabel:         'E-mail',
+      emailPlaceholder:   'seu@email.com',
+      passwordLabel:      'Senha',
+      passwordPlaceholder:'••••••••',
+      forgot:             'Esqueci minha senha',
+      btnLogin:           'Entrar',
+      footer:             'Não tem acesso? Solicite ao administrador.',
+      metric1:            'Cobertura de Testes',
+      metric2:            'Defeitos em Produção',
+      metric3:            'Velocidade de Entrega',
+      decoLabel:          'Powered by QAdash · v2.0',
+      themeLight:         'Claro',
+      themeDark:          'Escuro',
+    },
+    en: {
+      eyebrow:            'Quality Portal',
+      title:              'Welcome back,',
+      name:               'Luísa',
+      titleDot:           '.',
+      subtitle:           'Sign in to access the QA dashboard.',
+      emailLabel:         'Email',
+      emailPlaceholder:   'you@email.com',
+      passwordLabel:      'Password',
+      passwordPlaceholder:'••••••••',
+      forgot:             'Forgot my password',
+      btnLogin:           'Sign in',
+      footer:             "Don't have access? Contact your administrator.",
+      metric1:            'Test Coverage',
+      metric2:            'Production Defects',
+      metric3:            'Delivery Speed',
+      decoLabel:          'Powered by QAdash · v2.0',
+      themeLight:         'Light',
+      themeDark:          'Dark',
+    },
+    es: {
+      eyebrow:            'Portal de Calidad',
+      title:              'Bienvenida de nuevo,',
+      name:               'Luísa',
+      titleDot:           '.',
+      subtitle:           'Inicia sesión para acceder al panel de QA.',
+      emailLabel:         'Correo',
+      emailPlaceholder:   'tu@correo.com',
+      passwordLabel:      'Contraseña',
+      passwordPlaceholder:'••••••••',
+      forgot:             'Olvidé mi contraseña',
+      btnLogin:           'Ingresar',
+      footer:             '¿No tienes acceso? Solicítalo al administrador.',
+      metric1:            'Cobertura de Pruebas',
+      metric2:            'Defectos en Producción',
+      metric3:            'Velocidad de Entrega',
+      decoLabel:          'Powered by QAdash · v2.0',
+      themeLight:         'Claro',
+      themeDark:          'Oscuro',
+    }
+  };
+
+  let currentLang = 'pt';
+  let currentTheme = 'light';
+
+  function applyTranslations(lang) {
+    const t = translations[lang];
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      if (t[key] !== undefined) el.textContent = t[key];
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      if (t[key] !== undefined) el.placeholder = t[key];
+    });
+    // Update theme button label
+    const isDark = currentTheme === 'dark';
+    document.getElementById('themeLabel').textContent = isDark ? t.themeDark : t.themeLight;
+  }
+
+  function setLang(lang) {
+    currentLang = lang;
+    document.documentElement.setAttribute('lang', lang);
+    document.querySelectorAll('.lang-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.lang === lang);
+    });
+    applyTranslations(lang);
+  }
+
+  /* ── Theme ── */
+  function toggleTheme() {
+    currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    const isDark = currentTheme === 'dark';
+    document.getElementById('themeIcon').textContent  = isDark ? '☀️' : '🌙';
+    document.getElementById('themeLabel').textContent = isDark
+      ? translations[currentLang].themeDark
+      : translations[currentLang].themeLight;
+  }
+
+  /* ── Password toggle ── */
+  function togglePassword() {
+    const input  = document.getElementById('password');
+    const open   = document.getElementById('eyeOpen');
+    const closed = document.getElementById('eyeClosed');
+    const isHidden = input.type === 'password';
+    input.type        = isHidden ? 'text' : 'password';
+    open.style.display   = isHidden ? 'none'  : '';
+    closed.style.display = isHidden ? ''      : 'none';
+  }
+
+  /* ── Login handler ── */
+  function handleLogin(e) {
+    e.preventDefault();
+    const btn = e.target.querySelector('.btn-submit');
+    btn.style.opacity = '0.7';
+    btn.style.cursor  = 'wait';
+    // Simulate async — remove in real integration
+    setTimeout(() => {
+      btn.style.opacity = '';
+      btn.style.cursor  = '';
+      alert('✅ Login simulado com sucesso!');
+    }, 900);
+  }
+
+  /* ── Init ── */
+  applyTranslations('pt');
+</script>
+</body>
+</html>

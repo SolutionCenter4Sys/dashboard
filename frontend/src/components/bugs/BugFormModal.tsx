@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useData } from '../../contexts/DataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
+import { toast } from 'sonner';
 import type { Bug, BugSeverity, BugPriority, BugStatus, TestSuite } from '../../types';
 import { getBugFlowMeta, upsertBugFlowMeta } from '../../utils/qaInputs';
 
@@ -196,7 +197,7 @@ export function BugFormModal({
                         } catch (error) {
                             console.error('Erro ao reportar bug:', error);
                             const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido ao salvar bug.';
-                            alert(errorMessage);
+                            toast.error(errorMessage);
                         } finally {
                             setIsSubmitting(false);
                         }
