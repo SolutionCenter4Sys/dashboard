@@ -98,7 +98,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
         >
             <button
                 onClick={() => setIsCollapsed(!isCollapsed)}
-                className="absolute -right-3 top-1/2 -translate-y-1/2 bg-[var(--sidebar-bg)] border border-[var(--sidebar-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1.5 rounded-full shadow-md z-50 transition-all hover:scale-110 active:scale-95"
+                className="absolute -right-3 top-1/2 -translate-y-1/2 bg-[var(--sidebar-bg)] border border-[var(--sidebar-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1.5 rounded-full shadow-md z-[10] transition-all hover:scale-110 active:scale-95"
                 title={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
             >
                 {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}

@@ -6,6 +6,7 @@ import { Sidebar, type Tab } from './components/Sidebar';
 import { SecondaryNav, type SecondaryTabItem } from './components/SecondaryNav';
 import { ActiveProjectBadge } from './components/ActiveProjectBadge';
 import { AccessibilityWidget } from './components/ui/AccessibilityWidget';
+import { PartyMode, usePartyMode } from './components/ui/PartyMode';
 import { Toaster, toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import Dashboard from './pages/Dashboard';
 import Projects from './pages/Projects';
 import Management from './pages/Management';
+import WorkloadCapacityView from './pages/WorkloadCapacityView';
 import Execution from './pages/Execution';
 import Bugs from './pages/Bugs';
 import Login from './pages/Login';
@@ -24,8 +26,8 @@ import { NotificationProvider } from './contexts/NotificationContext';
 function AppContent() {
   const { t } = useTranslation();
   const { user, profile, loading: authLoading } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
-  const [secondaryTabByPrimary, setSecondaryTabByPrimary] = useState<Record<Tab, string>>({
+  const { active: partyActive, deactivate: deactivateParty } = usePartyMode();
+  const DEFAULT_SECONDARY: Record<Tab, string> = {
     dashboard: 'overview',
     projects: 'portfolio',
     'qa-activities': 'planning',
@@ -34,6 +36,22 @@ function AppContent() {
     bugs: 'faults',
     impacts: 'faults',
     'admin-users': 'users',
+  };
+
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    try {
+      const saved = localStorage.getItem('nav:activeTab') as Tab | null;
+      // Valida que é uma tab conhecida
+      const valid: Tab[] = ['dashboard','projects','qa-activities','planning','execution','bugs','impacts','admin-users'];
+      return saved && valid.includes(saved) ? saved : 'dashboard';
+    } catch { return 'dashboard'; }
+  });
+
+  const [secondaryTabByPrimary, setSecondaryTabByPrimary] = useState<Record<Tab, string>>(() => {
+    try {
+      const saved = localStorage.getItem('nav:secondaryTabs');
+      return saved ? { ...DEFAULT_SECONDARY, ...JSON.parse(saved) } : DEFAULT_SECONDARY;
+    } catch { return DEFAULT_SECONDARY; }
   });
   const secondaryItemsByPrimary: Record<Tab, SecondaryTabItem[]> = {
     dashboard: [
@@ -44,6 +62,7 @@ function AppContent() {
     projects: [{ id: 'portfolio', label: 'Portfólio' }],
     'qa-activities': [
       { id: 'planning', label: 'Planejamento' },
+      { id: 'capacity', label: 'Capacidade' },
       { id: 'execution', label: 'Execução' },
       { id: 'faults', label: 'Controle de Falhas' },
     ],
@@ -62,20 +81,27 @@ function AppContent() {
   const activeSecondaryTab = secondaryTabByPrimary[activeTab] ?? activeSecondaryItems[0]?.id ?? '';
 
   const handleSecondaryTabChange = (tabId: string) => {
-    setSecondaryTabByPrimary((prev) => ({
-      ...prev,
-      [activeTab]: tabId,
-    }));
+    setSecondaryTabByPrimary((prev) => {
+      const next = { ...prev, [activeTab]: tabId };
+      try { localStorage.setItem('nav:secondaryTabs', JSON.stringify(next)); } catch { /* noop */ }
+      return next;
+    });
   };
 
   const handlePrimaryTabChange = (nextTab: Tab) => {
     if (nextTab === 'planning' || nextTab === 'execution' || nextTab === 'bugs' || nextTab === 'impacts') {
       const mappedSubTab = nextTab === 'planning' ? 'planning' : nextTab === 'execution' ? 'execution' : 'faults';
-      setSecondaryTabByPrimary((prev) => ({ ...prev, 'qa-activities': mappedSubTab }));
+      setSecondaryTabByPrimary((prev) => {
+        const next = { ...prev, 'qa-activities': mappedSubTab };
+        try { localStorage.setItem('nav:secondaryTabs', JSON.stringify(next)); } catch { /* noop */ }
+        return next;
+      });
       setActiveTab('qa-activities');
+      try { localStorage.setItem('nav:activeTab', 'qa-activities'); } catch { /* noop */ }
       return;
     }
     setActiveTab(nextTab);
+    try { localStorage.setItem('nav:activeTab', nextTab); } catch { /* noop */ }
   };
 
   const { setViewMode } = useData();
@@ -147,6 +173,7 @@ function AppContent() {
           {activeTab === 'dashboard' && <Dashboard subTab={activeSecondaryTab} />}
           {activeTab === 'projects' && <Projects />}
           {activeTab === 'qa-activities' && activeSecondaryTab === 'planning' && <Management subTab="overview" />}
+          {activeTab === 'qa-activities' && activeSecondaryTab === 'capacity' && <WorkloadCapacityView />}
           {activeTab === 'qa-activities' && activeSecondaryTab === 'execution' && (
             <Execution
               onOpenBugsTab={() => {
@@ -172,6 +199,7 @@ function AppContent() {
       </main>
 
       <AccessibilityWidget />
+      <PartyMode active={partyActive} onDeactivate={deactivateParty} />
       <Toaster position="top-right" richColors closeButton duration={4000} />
     </div>
   );

@@ -11,7 +11,8 @@ import {
     Frown,
     Bug as BugIcon,
     Trash2,
-    X
+    X,
+    ChevronDown,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useData } from '../contexts/DataContext';
@@ -20,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import type { DailyPlan } from '../types';
 import { exportToPDF } from '../services/ExportService';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { useNotifications } from '../contexts/NotificationContext';
 import { QuickBugModal } from '../components/execution/QuickBugModal';
 import { PopupInputField } from '../components/ui/PopupInputField';
@@ -50,18 +52,27 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
     const [searchTerm, setSearchTerm] = useState('');
     const [showQuickBugModal, setShowQuickBugModal] = useState(false);
     const [confirmDeleteSuiteId, setConfirmDeleteSuiteId] = useState<string | null>(null);
+    const [todayOpen, setTodayOpen] = useState(true);
+    const [allSuitesOpen, setAllSuitesOpen] = useState(true);
+
+    const [todayLimit, setTodayLimit] = useState(6);
+    const [todayPage, setTodayPage] = useState(1);
+    const [otherLimit, setOtherLimit] = useState(10);
+    const [otherPage, setOtherPage] = useState(1);
 
     // Active project and client info
     const activeProject = projects.find(p => p.id === activeProjectId);
 
-    // Filter suites by project
+    // Filter suites by project — apenas suítes publicadas aparecem na execução
     const projectSuites = useMemo(() => {
         let filtered = suites;
 
-        // CRITICAL: Filter by active project FIRST
         if (activeProjectId) {
             filtered = filtered.filter(suite => suite.projeto_id === activeProjectId);
         }
+
+        // Apenas suítes com planejamento publicado estão prontas para execução
+        filtered = filtered.filter(suite => (suite.status_publicacao ?? 'draft') === 'published');
 
         if (searchTerm) {
             filtered = filtered.filter(suite => suite.nome.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -375,12 +386,18 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
         );
     };
 
+    // Dados paginados
+    const todayTotalPages = Math.max(1, Math.ceil(todaysSuites.length / todayLimit));
+    const pagedTodaySuites = todaysSuites.slice((todayPage - 1) * todayLimit, todayPage * todayLimit);
+
+    const otherTotalPages = Math.max(1, Math.ceil(otherSuites.length / otherLimit));
+    const pagedOtherSuites = otherSuites.slice((otherPage - 1) * otherLimit, otherPage * otherLimit);
+
     return (
         <div id="execution-content" className="ui-page ui-flat-shell animate-fade-in">
 
             {/* Header with Date Selector and actions */}
-            <div className="flex flex-col gap-6 shrink-0">
-                <div className="ui-page-header">
+            <div className="ui-page-header">
                     <div className="min-w-0">
                         <h1 className="ui-page-title">{t('execution_page.execution_menu')}</h1>
                         <p className="ui-page-subtitle">
@@ -420,27 +437,35 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                             />
                         </label>
                     </div>
-                </div>
+            </div>
 
-                {/* TODAY'S SUITES - HIGHLIGHTED SECTION */}
-                {todaysSuites.length > 0 && (
-                    <div className="ui-block rounded-3xl p-6 border border-[var(--card-border)]">
-                        <div className="flex items-center justify-between mb-4">
+            {/* TODAY'S SUITES - HIGHLIGHTED SECTION */}
+            {todaysSuites.length > 0 && (
+                    <div className="ui-card overflow-hidden p-0">
+                        <button
+                            type="button"
+                            onClick={() => setTodayOpen(o => !o)}
+                            className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-white/5 transition-colors"
+                        >
                             <div>
-                                <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                                <span className="text-base font-bold text-[var(--text-primary)]">
                                     {t('execution_page.planned_executions_today')}
-                                </h3>
-                                <p className="text-xs text-[var(--text-secondary)]">
-                                    {isToday(new Date(activeDate)) ? t('execution_page.current_date') : format(new Date(activeDate), 'dd/MM/yyyy')} • {t('execution_page.suites_count', { count: todaysSuites.length })}
+                                </span>
+                                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                                    {isToday(new Date(activeDate)) ? t('execution_page.current_date') : format(new Date(activeDate), 'dd/MM/yyyy')} · {todaysSuites.length} suíte{todaysSuites.length > 1 ? 's' : ''}
                                 </p>
                             </div>
-                            <span className="text-xs font-bold text-[var(--text-secondary)] bg-[var(--surface)] px-3 py-1 rounded-full border border-[var(--card-border)]">
-                                {t('execution_page.priority')}
-                            </span>
-                        </div>
-
+                            <div className="flex items-center gap-3 shrink-0">
+                                <span className="text-xs font-bold text-[var(--brand-accent)] bg-[var(--brand-accent)]/10 border border-[var(--brand-accent)]/20 px-3 py-1 rounded-full">
+                                    {t('execution_page.priority')}
+                                </span>
+                                <ChevronDown size={18} className={`text-[var(--text-secondary)] transition-transform duration-200 ${todayOpen ? 'rotate-180' : ''}`} />
+                            </div>
+                        </button>
+                        {todayOpen && (
+                        <div className="border-t border-[var(--card-border)] p-5 flex flex-col gap-4">
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {todaysSuites.map((suite) => (
+                            {pagedTodaySuites.map((suite) => (
                                 <div
                                     key={suite.id}
                                     className={clsx(
@@ -527,22 +552,43 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                 </div>
                             ))}
                         </div>
+                        <PaginationBar
+                            currentPage={todayPage}
+                            totalPages={todayTotalPages}
+                            totalItems={todaysSuites.length}
+                            pageSize={todayLimit}
+                            pageSizeOptions={[6, 12, 24]}
+                            onPageChange={setTodayPage}
+                            onPageSizeChange={setTodayLimit}
+                            itemLabel="suíte"
+                            className="px-0 border-t-0 pt-2 border-t border-[var(--card-border)]"
+                        />
+                        </div>
+                        )}
                     </div>
                 )}
 
-
-                {/* Other Suites List View */}
-                {otherSuites.length > 0 && (
-                    <div className="ui-table-shell flex-1 flex flex-col overflow-hidden">
-                        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--card-border)]">
-                            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('execution_page.other_project_suites')}</h3>
-                            <span className="text-xs text-[var(--text-secondary)]">
-                                {otherSuites.length} Suítes
-                            </span>
-                        </div>
+            {/* Other Suites List View */}
+            {otherSuites.length > 0 && (
+                    <div className="ui-card overflow-hidden p-0">
+                        <button
+                            type="button"
+                            onClick={() => setAllSuitesOpen(o => !o)}
+                            className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-white/5 transition-colors"
+                        >
+                            <div className="flex items-center gap-3">
+                                <span className="text-base font-bold text-[var(--text-primary)]">{t('execution_page.other_project_suites')}</span>
+                                <span className="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded-full border border-blue-500/20">
+                                    {otherSuites.length} suíte{otherSuites.length > 1 ? 's' : ''}
+                                </span>
+                            </div>
+                            <ChevronDown size={18} className={`text-[var(--text-secondary)] transition-transform duration-200 ${allSuitesOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        {allSuitesOpen && (
+                        <div className="border-t border-[var(--card-border)] flex flex-col">
 
                         {!activeProjectId ? (
-                            <div className="flex-1 flex flex-col items-center justify-center text-center p-12 gap-4">
+                            <div className="flex flex-col items-center justify-center text-center p-12 gap-4">
                                 <div className="w-24 h-24 rounded-full bg-orange-500/10 flex items-center justify-center">
                                     <AlertTriangle size={48} className="text-orange-500" />
                                 </div>
@@ -555,8 +601,22 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                     </p>
                                 </div>
                             </div>
+                        ) : projectSuites.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center text-center p-12 gap-4">
+                                <div className="w-24 h-24 rounded-full bg-teal-500/10 flex items-center justify-center">
+                                    <AlertTriangle size={48} className="text-teal-500/60" />
+                                </div>
+                                <div>
+                                    <h4 className="text-base font-bold text-[var(--text-primary)] mb-1">
+                                        {t('execution_page.no_published_suites_title')}
+                                    </h4>
+                                    <p className="text-sm text-[var(--text-secondary)] max-w-sm">
+                                        {t('execution_page.no_published_suites_message')}
+                                    </p>
+                                </div>
+                            </div>
                         ) : (
-                            <div className="overflow-x-auto flex-1">
+                            <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse text-xs">
                                     <thead>
                                         <tr className="border-b border-white/5 text-[var(--text-secondary)] text-[11px] tracking-wide">
@@ -577,7 +637,7 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-white/5">
-                                        {otherSuites.map((suite) => (
+                                        {pagedOtherSuites.map((suite) => (
                                             <tr
                                                 key={suite.id}
                                                 className="transition-all group hover:bg-white/5"
@@ -638,9 +698,22 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                 </table>
                             </div>
                         )}
+                        {activeProjectId && (
+                            <PaginationBar
+                                currentPage={otherPage}
+                                totalPages={otherTotalPages}
+                                totalItems={otherSuites.length}
+                                pageSize={otherLimit}
+                                pageSizeOptions={[10, 20, 50]}
+                                onPageChange={setOtherPage}
+                                onPageSizeChange={setOtherLimit}
+                                itemLabel="suíte"
+                            />
+                        )}
+                        </div>
+                        )}
                     </div>
                 )}
-            </div>
 
             {/* Legend Section */}
             <div className="mt-auto pt-6 border-t border-white/5">

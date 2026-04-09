@@ -89,6 +89,19 @@ export async function createUser(payload: CreateUserPayload): Promise<{ userId: 
     throw new Error('Erro ao criar usuário no sistema de autenticação');
   }
 
+  // Aguardar o trigger handle_new_user() criar o perfil
+  await new Promise(resolve => setTimeout(resolve, 600));
+
+  // Aplicar role correto + marcar primeiro login (trigger cria com 'User QA' por padrão)
+  const { error: profileError } = await supabaseAdmin
+    .from('profiles')
+    .update({ role: payload.role, first_login: true })
+    .eq('id', authData.user.id);
+
+  if (profileError) {
+    console.error('Aviso: perfil criado mas role/first_login não pôde ser atualizado:', profileError.message);
+  }
+
   return { userId: authData.user.id, tempPassword };
 }
 
@@ -129,7 +142,7 @@ export async function updateUser(payload: UpdateUserPayload): Promise<{ newPassw
     if (roleError) throw new Error(roleError.message);
   }
 
-  // 3. Resetar senha (se solicitado)
+  // 3. Resetar senha (se solicitado) — marca first_login=true para forçar troca
   if (payload.resetPassword) {
     newPassword = generateTempPassword();
 
@@ -138,6 +151,16 @@ export async function updateUser(payload: UpdateUserPayload): Promise<{ newPassw
     });
 
     if (passwordError) throw new Error(passwordError.message);
+
+    // Forçar troca de senha no próximo login
+    const { error: flError } = await supabaseAdmin
+      .from('profiles')
+      .update({ first_login: true })
+      .eq('id', payload.userId);
+
+    if (flError) {
+      console.error('Aviso: first_login não pôde ser setado após reset de senha:', flError.message);
+    }
   }
 
   return { newPassword };

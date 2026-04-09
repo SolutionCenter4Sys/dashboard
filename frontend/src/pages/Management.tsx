@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react';
-import { Plus, AlertTriangle, FileText, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
+import { Plus, AlertTriangle, FileText, ChevronDown, Pencil, Trash2, Upload, Download, CheckSquare, Square, CheckCheck, X } from 'lucide-react';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { useData } from '../contexts/DataContext';
 import { format, parseISO } from 'date-fns';
 import { useTranslation } from 'react-i18next';
@@ -9,11 +10,10 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { getSuiteOwnership, upsertSuiteOwnership } from '../utils/qaInputs';
 import { exportToPDF } from '../services/ExportService';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
-import { PlanningEditor } from '../components/management/PlanningEditor';
+import { PlanningEditor, type BatchSuiteItem } from '../components/management/PlanningEditor';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { ImportService } from '../services/ImportService';
 import { supabase } from '../supabase';
-import { PopupInputField } from '../components/ui/PopupInputField';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { toast } from 'sonner';
 
@@ -49,16 +49,33 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     const [distribution, setDistribution] = useState<DailyPlan[]>([]);
     const [showDistribution, setShowDistribution] = useState(false);
     const [isPlanningEditorOpen, setIsPlanningEditorOpen] = useState(false);
+    const [listPanelOpen, setListPanelOpen] = useState(true);
+    const formPanelRef = useRef<HTMLDivElement>(null);
     const [currentPage, setCurrentPage] = useState(1);
+    const [suitesPerPage, setSuitesPerPage] = useState(10);
     const [capacidadeDia, setCapacidadeDia] = useState<number>(0);
+    // metaReteste e processarCapacidade: somente leitura (edição na aba Capacidade)
     const [metaReteste, setMetaReteste] = useState<number>(1.6);
     const [processarCapacidade, setProcessarCapacidade] = useState<number>(1);
     const [importPreviewCount, setImportPreviewCount] = useState<number>(0);
     const [waitingTimeline, setWaitingTimeline] = useState<WaitingTimelineRow[]>([]);
     const [confirmDeleteSuiteId, setConfirmDeleteSuiteId] = useState<string | null>(null);
     const [confirmPublishSuite, setConfirmPublishSuite] = useState<TestSuite | null>(null);
+
+    // Multi-seleção
+    const [selectedSuiteIds, setSelectedSuiteIds] = useState<Set<string>>(new Set());
+    const [bulkStatus, setBulkStatus] = useState('');
+    const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
     const spreadsheetInputRef = useRef<HTMLInputElement>(null);
-    const SUITES_PER_PAGE = 10;
+    const suiteImportRef = useRef<HTMLInputElement>(null);
+    const [isImporting, setIsImporting] = useState(false);
+    const [importPreview, setImportPreview] = useState<{
+        suites: Omit<TestSuite, 'id' | 'created_at'>[];
+        fileName: string;
+    } | null>(null);
+    // Suítes vindas de importação para pré-popular o PlanningEditor
+    const [importedEditorSuites, setImportedEditorSuites] = useState<Omit<TestSuite, 'id' | 'created_at'>[]>([]);
+    const [importEditorKey, setImportEditorKey] = useState(0);
 
     // Active project and client info
     const activeProject = projects.find(p => p.id === activeProjectId);
@@ -118,13 +135,13 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 .eq('projeto_id', activeProjectId)
                 .maybeSingle();
             if (data) {
-                setProcessarCapacidade(Number(data.processar_capacidade ?? 1));
                 setCapacidadeDia(Number(data.capacidade_dia || 0));
                 setMetaReteste(Number(data.meta_reteste || 1.6));
+                setProcessarCapacidade(Number(data.processar_capacidade ?? 1));
             } else {
-                setProcessarCapacidade(1);
                 setCapacidadeDia(0);
                 setMetaReteste(1.6);
+                setProcessarCapacidade(1);
             }
         };
         void loadTeamConfig();
@@ -145,14 +162,21 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         void loadWaitingTimeline();
     }, [activeProjectId, suites]);
 
+    // Reseta página ao trocar projeto, busca ou sub-aba
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [activeProjectId, searchTerm, subTab]);
+
     const handleCreateNew = () => {
         setSelectedSuiteId(null);
         setIsPlanningEditorOpen(true);
+        setTimeout(() => formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     };
 
     const handleEditSuite = (suiteId: string) => {
         setSelectedSuiteId(suiteId);
         setIsPlanningEditorOpen(true);
+        setTimeout(() => formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     };
 
     const handleDeleteSuite = (suiteId: string) => {
@@ -169,20 +193,56 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         setConfirmDeleteSuiteId(null);
     };
 
-    const saveTeamConfig = async () => {
-        if (!activeProjectId || !supabase) return;
-        const payload = {
-            projeto_id: activeProjectId,
-            processar_capacidade: processarCapacidade === 1 ? 1 : 0,
-            capacidade_dia: capacidadeDia,
-            meta_reteste: metaReteste,
-        };
-        const { error } = await supabase.from('configuracao_time').upsert(payload, { onConflict: 'projeto_id' });
-        if (error) {
-            toast.error(`Erro ao salvar capacidade do time: ${error.message}`);
-            return;
+    // ── Ações em massa ──
+    const toggleSelectSuite = (id: string) => {
+        setSelectedSuiteIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const toggleSelectAll = () => {
+        if (selectedSuiteIds.size === paginatedSuites.length) {
+            setSelectedSuiteIds(new Set());
+        } else {
+            setSelectedSuiteIds(new Set(paginatedSuites.map(s => s.id)));
         }
-        toast.success('Configuração de capacidade salva.');
+    };
+
+    const clearSelection = () => setSelectedSuiteIds(new Set());
+
+    const doBulkDelete = async () => {
+        const ids = Array.from(selectedSuiteIds);
+        for (const id of ids) {
+            await deleteSuite(id);
+        }
+        clearSelection();
+        setConfirmBulkDelete(false);
+        toast.success(`${ids.length} suíte(s) excluída(s).`);
+    };
+
+    const doBulkStatusChange = async (status: string) => {
+        if (!status) return;
+        const ids = Array.from(selectedSuiteIds);
+        const suitesToUpdate = readySuites.filter(s => ids.includes(s.id));
+        for (const suite of suitesToUpdate) {
+            await updateSuite({ ...suite, status });
+        }
+        clearSelection();
+        setBulkStatus('');
+        toast.success(`Status de ${ids.length} suíte(s) atualizado para "${status}".`);
+    };
+
+    const doBulkPublish = async () => {
+        const ids = Array.from(selectedSuiteIds);
+        const drafts = readySuites.filter(s => ids.includes(s.id) && isDraft(s));
+        for (const suite of drafts) {
+            await updateSuite({ ...suite, status_publicacao: 'published' });
+        }
+        clearSelection();
+        toast.success(`${drafts.length} suíte(s) publicada(s).`);
     };
 
     const handleImportPlanningSpreadsheet = async (file: File) => {
@@ -343,6 +403,10 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 status_publicacao: selectedSuiteId ? (formData.status_publicacao ?? 'draft') : 'draft',
                 publicado_em: selectedSuiteId ? (formData.publicado_em ?? null) : null,
                 projeto_id: activeProjectId,
+                frente_responsavel: formData.frente_responsavel ?? null,
+                cenario: formData.cenario ?? null,
+                total_cenarios: formData.total_cenarios ?? null,
+                versao_planejamento: formData.versao_planejamento ?? 0,
             };
 
             let suiteId = selectedSuiteId;
@@ -398,6 +462,141 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         }
     };
 
+    /** Salva múltiplas suítes novas de uma vez (modo batch do PlanningEditor) */
+    const handleBatchSave = async (batch: BatchSuiteItem[]) => {
+        if (!activeProjectId) {
+            toast.error(t('management_page.select_project_and_title'));
+            return;
+        }
+        let savedCount = 0;
+        const errors: string[] = [];
+
+        for (const item of batch) {
+            const fd = item.formData;
+            if (!fd.nome?.trim()) continue;
+
+            const suiteToSave: Omit<TestSuite, 'id'> = {
+                nome: fd.nome,
+                total_cts: fd.total_cts || fd.total_cenarios || 0,
+                data_inicio: fd.data_inicio || new Date().toISOString().split('T')[0],
+                data_fim: fd.data_fim || new Date().toISOString().split('T')[0],
+                status: 'Não Iniciado',
+                status_publicacao: 'draft',
+                publicado_em: null,
+                projeto_id: activeProjectId,
+                frente_responsavel: fd.frente_responsavel ?? null,
+                cenario: fd.cenario ?? null,
+                total_cenarios: fd.total_cenarios ?? null,
+                versao_planejamento: fd.versao_planejamento ?? 0,
+            };
+
+            try {
+                const newSuite = await addSuite(suiteToSave, true);
+                savedCount++;
+
+                if (item.distribution.length > 0) {
+                    const plansToUpload = item.distribution.map(({ id, ...rest }) => ({
+                        ...rest,
+                        suite_id: newSuite.id,
+                        executado: 0, na: 0, passado: 0, falha: 0,
+                        bloqueado: 0, cancelado: 0, em_execucao: 0,
+                        liberado: 0, nao_liberado: 0,
+                    }));
+                    await saveDailyPlans(plansToUpload as DailyPlan[]);
+                }
+
+                if (profile?.email) {
+                    upsertSuiteOwnership({
+                        suiteId: newSuite.id,
+                        creatorEmail: profile.email,
+                        editorEmail: profile.email,
+                    });
+                }
+            } catch (err) {
+                const msg =
+                    err instanceof Error
+                        ? err.message
+                        : (typeof err === 'object' && err !== null && 'message' in err)
+                            ? String((err as { message: unknown }).message)
+                            : JSON.stringify(err) || 'Erro desconhecido';
+                errors.push(`"${fd.nome}": ${msg}`);
+                console.error('[batch save] erro na suíte', fd.nome, err);
+            }
+        }
+
+        if (savedCount > 0) {
+            toast.success(`${savedCount} suíte${savedCount > 1 ? 's' : ''} salva${savedCount > 1 ? 's' : ''} com sucesso!`);
+            setIsPlanningEditorOpen(false);
+            setImportedEditorSuites([]);
+            setListPanelOpen(true);
+            setTimeout(() => {
+                document.getElementById('suites-list-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 150);
+        }
+
+        if (errors.length > 0) {
+            // Extrai o motivo único (todas as suítes geralmente falham pelo mesmo motivo)
+            const uniqueReasons = [...new Set(errors.map(e => e.split(': ').slice(1).join(': ')))];
+            const reason = uniqueReasons.length === 1 ? `Motivo: ${uniqueReasons[0]}` : errors[0];
+            toast.error(
+                `${errors.length} suíte${errors.length > 1 ? 's' : ''} não salva${errors.length > 1 ? 's' : ''}.${errors.length > 1 ? ` (+${errors.length - 1} outras)` : ''} ${reason}`,
+                { duration: 10000 }
+            );
+        }
+
+        if (savedCount === 0 && errors.length === 0) {
+            toast.warning('Nenhuma suíte foi processada. Verifique se os campos obrigatórios estão preenchidos.');
+        }
+    };
+
+    const handleDownloadTemplate = () => {
+        ImportService.downloadSuiteTemplate();
+        toast.info('Modelo CSV baixado. Preencha e importe o arquivo.');
+    };
+
+    const handleSuiteImportFile = async (file: File) => {
+        if (!activeProjectId) {
+            toast.error('Selecione um projeto antes de importar.');
+            return;
+        }
+        try {
+            const rows = await ImportService.parseSpreadsheet(file);
+            if (rows.length === 0) {
+                toast.error('Arquivo vazio ou sem linhas de dados reconhecíveis.');
+                return;
+            }
+            const suites = ImportService.mapToSuites(rows, activeProjectId);
+            if (suites.length === 0) {
+                toast.error('Nenhuma suíte válida encontrada no arquivo.');
+                return;
+            }
+            setImportPreview({ suites, fileName: file.name });
+        } catch (err) {
+            toast.error(`Erro ao ler o arquivo: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    };
+
+    /** Carrega as suítes do preview no PlanningEditor para revisão e redistribuição */
+    const confirmSuiteImport = () => {
+        if (!importPreview || !activeProjectId) return;
+        const suitesWithProject = importPreview.suites.map(s => ({
+            ...s,
+            projeto_id: activeProjectId,
+        }));
+        setImportedEditorSuites(suitesWithProject);
+        setImportEditorKey(k => k + 1);
+        setIsPlanningEditorOpen(true);
+        setImportPreview(null);
+        if (suiteImportRef.current) suiteImportRef.current.value = '';
+        toast.success(
+            `${suitesWithProject.length} suíte${suitesWithProject.length > 1 ? 's' : ''} carregada${suitesWithProject.length > 1 ? 's' : ''} no editor. Distribua os CTs e clique em Salvar.`
+        );
+        // Rolagem suave até o editor
+        setTimeout(() => {
+            document.getElementById('planning-editor-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 100);
+    };
+
     const handlePublishSuite = (suite: TestSuite) => {
         setConfirmPublishSuite(suite);
     };
@@ -437,18 +636,19 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     });
 
     const displayedSuites = filteredSuites.filter((suite) => {
+        // 'draft' sub-tab filtra só rascunhos; todos os outros sub-tabs mostram tudo
         if (subTab === 'draft') return isDraft(suite);
-        if (subTab === 'overview') return isPublished(suite);
         return true;
     });
 
-    const readySuites = displayedSuites.filter((suite) => Boolean(suite.data_inicio && suite.data_fim));
+    // Mostra TODAS as suítes filtradas — sem exclusão por datas
+    const readySuites = displayedSuites;
 
     // Paginação
-    const totalPages = Math.max(1, Math.ceil(readySuites.length / SUITES_PER_PAGE));
+    const totalPages = Math.max(1, Math.ceil(readySuites.length / suitesPerPage));
     const paginatedSuites = readySuites.slice(
-        (currentPage - 1) * SUITES_PER_PAGE,
-        currentPage * SUITES_PER_PAGE
+        (currentPage - 1) * suitesPerPage,
+        currentPage * suitesPerPage
     );
 
     // Totais por suíte para enriquecer a tabela do planejamento
@@ -574,6 +774,38 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                         <FileText size={16} />
                         {t('dashboard_page.export_pdf')}
                     </button>
+
+                    {/* Baixar modelo CSV */}
+                    <button
+                        onClick={handleDownloadTemplate}
+                        className="shrink-0 ui-btn-secondary px-4 py-2 rounded-lg inline-flex items-center gap-2 text-sm font-semibold"
+                        title="Baixar modelo CSV para preenchimento"
+                    >
+                        <Download size={16} />
+                        Modelo CSV
+                    </button>
+
+                    {/* Importar planilha */}
+                    <input
+                        ref={suiteImportRef}
+                        type="file"
+                        accept=".csv,.xlsx,.xls"
+                        className="hidden"
+                        onChange={e => {
+                            const file = e.target.files?.[0];
+                            if (file) void handleSuiteImportFile(file);
+                        }}
+                    />
+                    <button
+                        onClick={() => suiteImportRef.current?.click()}
+                        disabled={!activeProjectId}
+                        className="shrink-0 ui-btn-secondary px-4 py-2 rounded-lg inline-flex items-center gap-2 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={activeProjectId ? 'Importar suítes de uma planilha' : 'Selecione um projeto primeiro'}
+                    >
+                        <Upload size={16} />
+                        Importar
+                    </button>
+
                     <button
                         onClick={handleCreateNew}
                         disabled={!activeProjectId}
@@ -585,64 +817,29 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 </div>
             </div>
 
-            <PlanningEditor
-                isOpen={isPlanningEditorOpen}
-                selectedSuiteId={selectedSuiteId}
-                formData={formData}
-                distribution={distribution}
-                showDistribution={showDistribution}
-                isDistributionValid={isDistributionValid}
-                distributionDiff={distributionDiff}
-                totalPlanned={totalPlanned}
-                onFormChange={setFormData}
-                onDistributionChange={setDistribution}
-                onRedistribute={handleRedistribute}
-                onSave={handleSave}
-                onClose={() => setIsPlanningEditorOpen(false)}
-                onHideDistribution={() => setShowDistribution(false)}
-            />
-
-            {subTab === 'draft' && (
-                <div className="ui-card grid grid-cols-1 xl:grid-cols-3 gap-4">
-                    <div className="xl:col-span-2">
-                        <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2">Pré-planejamento por Capacidade</h3>
-                        <p className="text-xs text-[var(--text-secondary)] mb-3">
-                            Importe um Excel/CSV para sugerir o esforço diário com base na capacidade do time e margem de reteste.
-                        </p>
-                        <div className="flex flex-wrap items-end gap-3">
-                            <PopupInputField
-                                label="Processar capacidade (1=sim, 0=não)"
-                                type="number"
-                                min={0}
-                                step={1}
-                                value={processarCapacidade}
-                                onChange={(value) => setProcessarCapacidade(Number(value) === 1 ? 1 : 0)}
-                            />
-                            <PopupInputField
-                                label="Capacidade/dia"
-                                type="number"
-                                min={0}
-                                value={capacidadeDia}
-                                onChange={(value) => setCapacidadeDia(Number(value) || 0)}
-                            />
-                            <PopupInputField
-                                label="Meta reteste (fator)"
-                                type="number"
-                                min={0.1}
-                                step={0.1}
-                                value={metaReteste}
-                                onChange={(value) => setMetaReteste(Number(value) || 1.6)}
-                            />
-                            <button
-                                onClick={() => { void saveTeamConfig(); }}
-                                className="ui-btn-primary px-3 py-2 rounded-md text-xs"
-                            >
-                                Salvar capacidade
-                            </button>
-                        </div>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                        <label className="text-xs text-[var(--text-secondary)]">Importar planilha (xlsx/csv)</label>
+            {/* ── Seção 1: Formulário de cadastro/edição (recolhível) ── */}
+            <div ref={formPanelRef} className="ui-card overflow-hidden p-0">
+                <div className="flex items-center justify-between px-5 py-3.5">
+                    <button
+                        type="button"
+                        onClick={() => setIsPlanningEditorOpen(o => !o)}
+                        className="flex items-center gap-3 text-left hover:opacity-80 transition-opacity flex-1"
+                    >
+                        <span className="text-base font-bold text-[var(--text-primary)]">
+                            {selectedSuiteId ? 'Editar Suíte de Testes' : 'Cadastrar Suíte de Testes'}
+                        </span>
+                        {isPlanningEditorOpen && selectedSuiteId && (
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--brand-accent)]/10 border border-[var(--brand-accent)]/30 text-[var(--brand-accent)]">
+                                Editando
+                            </span>
+                        )}
+                        <ChevronDown
+                            size={18}
+                            className={`text-[var(--text-secondary)] transition-transform duration-200 ${isPlanningEditorOpen ? 'rotate-180' : ''}`}
+                        />
+                    </button>
+                    {/* Ferramentas de planejamento individual */}
+                    <div className="flex items-center gap-2 shrink-0">
                         <input
                             ref={spreadsheetInputRef}
                             type="file"
@@ -655,40 +852,73 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                         />
                         <button
                             type="button"
+                            title="Importar planilha para sugerir total de CTs"
                             onClick={() => spreadsheetInputRef.current?.click()}
-                            className="px-3 py-2 rounded-md border border-white/20 bg-white/5 hover:bg-white/10 text-xs text-[var(--text-primary)] text-left"
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                         >
-                            Selecionar arquivo em pop-up
+                            <Upload size={13} />
+                            <span className="hidden sm:inline">Importar xlsx</span>
                         </button>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                            Linhas importadas: <strong className="text-[var(--text-primary)]">{importPreviewCount}</strong>
-                        </p>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                            Necessidade com reteste (Meta + Falhas x {metaReteste}): <strong className="text-orange-400">{necessidadeDiariaComReteste.toFixed(1)} CT/dia</strong>
-                            {processarCapacidade === 0 && <span className="ml-2 text-amber-400">(ignorada porque Processar=0)</span>}
-                        </p>
                         <button
+                            type="button"
+                            title="Sugerir distribuição de CTs por dia útil"
                             onClick={handleRedistribute}
-                            className="px-3 py-2 rounded-md bg-orange-500/20 text-orange-300 border border-orange-500/30 text-xs font-semibold"
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-orange-500/20 bg-orange-500/10 hover:bg-orange-500/20 text-xs text-orange-300 transition-colors"
                         >
-                            Sugerir esforço diário
+                            <span className="hidden sm:inline">Sugerir esforço</span>
+                            <span className="sm:hidden">Auto</span>
                         </button>
                     </div>
                 </div>
-            )}
 
-            <div className="ui-card flex flex-col gap-4">
-                <div className="flex justify-between items-center">
+                {isPlanningEditorOpen && (
+                    <div id="planning-editor-section" className="border-t border-[var(--card-border)]">
+                        <PlanningEditor
+                            isOpen={true}
+                            inline={true}
+                            selectedSuiteId={selectedSuiteId}
+                            formData={formData}
+                            distribution={distribution}
+                            showDistribution={showDistribution}
+                            isDistributionValid={isDistributionValid}
+                            distributionDiff={distributionDiff}
+                            totalPlanned={totalPlanned}
+                            onFormChange={setFormData}
+                            onDistributionChange={setDistribution}
+                            onRedistribute={handleRedistribute}
+                            onSave={handleSave}
+                            onBatchSave={handleBatchSave}
+                            onClose={() => { setIsPlanningEditorOpen(false); setSelectedSuiteId(null); }}
+                            onToggleDistribution={() => setShowDistribution(v => !v)}
+                            importedSuites={importedEditorSuites}
+                            importKey={importEditorKey}
+                        />
+                    </div>
+                )}
+            </div>
+
+            {/* ── Seção 2: Lista de suítes cadastradas (recolhível) ── */}
+            <div id="suites-list-section" className="ui-card overflow-hidden p-0">
+                <button
+                    type="button"
+                    onClick={() => setListPanelOpen(o => !o)}
+                    className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-white/5 transition-colors"
+                >
                     <div className="flex items-center gap-3">
-                        <h3 className="font-semibold text-lg tracking-tight">{t('management_page.suites_list')}</h3>
+                        <span className="text-base font-bold text-[var(--text-primary)]">{t('management_page.suites_list')}</span>
                         {readySuites.length > 0 && (
                             <span className="text-xs bg-blue-500/10 text-blue-400 px-2 py-1 rounded-full border border-blue-500/20">
                                 {readySuites.length} {readySuites.length === 1 ? 'suíte' : 'suítes'}
                             </span>
                         )}
                     </div>
-                </div>
+                    <ChevronDown
+                        size={18}
+                        className={`text-[var(--text-secondary)] transition-transform duration-200 ${listPanelOpen ? 'rotate-180' : ''}`}
+                    />
+                </button>
 
+            {listPanelOpen && <div className="border-t border-[var(--card-border)] px-5 py-4 flex flex-col gap-4">
                 {!activeProjectId ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-8 gap-4">
                         <div className="w-20 h-20 rounded-full bg-orange-500/10 flex items-center justify-center">
@@ -728,11 +958,65 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                             : t('management_page.no_suite_found_for_project')}
                                     </p>
                                 </div>
-                            ) : (
+                            ) : (<>
+                                {/* Bulk action toolbar */}
+                                {selectedSuiteIds.size > 0 && (
+                                    <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-xl bg-orange-500/10 border border-orange-500/20 flex-wrap">
+                                        <span className="text-xs font-semibold text-orange-400 mr-1">
+                                            <CheckCheck size={14} className="inline mr-1" />
+                                            {t('management_page.selected_items_count', { count: selectedSuiteIds.size })}
+                                        </span>
+                                        <select
+                                            value={bulkStatus}
+                                            onChange={(e) => { void doBulkStatusChange(e.target.value); }}
+                                            className="text-xs px-2 py-1 rounded-lg bg-[var(--surface)] border border-[var(--card-border)] text-[var(--text-secondary)] outline-none cursor-pointer"
+                                            title={t('management_page.bulk_change_status')}
+                                        >
+                                            <option value="">{t('management_page.bulk_change_status')}</option>
+                                            <option value="Não Iniciado">{t('management_page.status_not_started')}</option>
+                                            <option value="Em Progresso">{t('management_page.status_in_progress')}</option>
+                                            <option value="Concluído">{t('management_page.status_concluded')}</option>
+                                        </select>
+                                        <button
+                                            onClick={() => { void doBulkPublish(); }}
+                                            className="text-xs px-3 py-1 rounded-lg bg-teal-500/10 text-teal-400 hover:bg-teal-500 hover:text-white transition-all border border-teal-500/20"
+                                        >
+                                            {t('management_page.bulk_publish')}
+                                        </button>
+                                        <button
+                                            onClick={() => setConfirmBulkDelete(true)}
+                                            className="text-xs px-3 py-1 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white transition-all border border-rose-500/20"
+                                        >
+                                            <Trash2 size={12} className="inline mr-1" />
+                                            {t('management_page.bulk_delete')}
+                                        </button>
+                                        <button
+                                            onClick={clearSelection}
+                                            className="ml-auto text-xs px-2 py-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                                            title={t('common_actions.clear_selection')}
+                                        >
+                                            <X size={14} className="inline" />
+                                        </button>
+                                    </div>
+                                )}
+
                                 <table className="w-full text-left border-collapse text-xs">
                                     <thead>
                                         <tr className="border-b border-white/5 text-[var(--text-secondary)] text-[11px] tracking-wide">
+                                            <th className="px-3 py-3 w-8">
+                                                <button
+                                                    onClick={toggleSelectAll}
+                                                    className="text-[var(--text-secondary)] hover:text-orange-400 transition-colors"
+                                                    title={selectedSuiteIds.size === paginatedSuites.length ? t('management_page.deselect_all') : t('management_page.select_all_page')}
+                                                >
+                                                    {selectedSuiteIds.size === paginatedSuites.length && paginatedSuites.length > 0
+                                                        ? <CheckSquare size={15} />
+                                                        : <Square size={15} />
+                                                    }
+                                                </button>
+                                            </th>
                                             <th className="px-4 py-3 font-medium">Suíte de Teste</th>
+                                            <th className="px-4 py-3 font-medium text-center">Frente</th>
                                             <th className="px-4 py-3 font-medium text-center">Período</th>
                                             <th className="px-4 py-3 font-medium text-center">Total CTs</th>
                                             <th className="px-4 py-3 font-medium text-center">Executado</th>
@@ -748,8 +1032,22 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                         {paginatedSuites.map((suite) => (
                                             <Fragment key={suite.id}>
                                             <tr className="transition-all group hover:bg-white/5">
+                                                <td className="px-3 py-3">
+                                                    <button
+                                                        onClick={() => toggleSelectSuite(suite.id)}
+                                                        className={`transition-colors ${selectedSuiteIds.has(suite.id) ? 'text-orange-400' : 'text-[var(--text-secondary)] hover:text-orange-400'}`}
+                                                    >
+                                                        {selectedSuiteIds.has(suite.id) ? <CheckSquare size={15} /> : <Square size={15} />}
+                                                    </button>
+                                                </td>
                                                 <td className="px-4 py-3">
                                                     <span className="font-bold text-sm text-[var(--text-primary)]">{suite.nome}</span>
+                                                </td>
+                                                <td className="px-4 py-3 text-center">
+                                                    {suite.frente_responsavel
+                                                        ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/25 text-orange-500">{suite.frente_responsavel}</span>
+                                                        : <span className="text-[10px] text-[var(--text-secondary)]/40">—</span>
+                                                    }
                                                 </td>
                                                 <td className="px-4 py-3 text-center text-[10px] text-[var(--text-secondary)]">
                                                     {suite.data_inicio && suite.data_fim
@@ -762,7 +1060,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                                 <td className="px-4 py-3 text-center font-semibold text-[var(--text-primary)]">
                                                     {suiteTotals[suite.id]?.executed ?? 0}
                                                 </td>
-                                                <td className="px-4 py-3 text-center text-emerald-400">
+                                                <td className="px-4 py-3 text-center text-teal-400">
                                                     {suiteTotals[suite.id]?.passed ?? 0}
                                                 </td>
                                                 <td className="px-4 py-3 text-center text-rose-400">
@@ -786,10 +1084,10 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                                 <td className="px-4 py-3 text-center">
                                                     <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
                                                         isPublished(suite)
-                                                            ? 'bg-emerald-500/20 text-emerald-400'
+                                                            ? 'bg-teal-500/20 text-teal-400'
                                                             : 'bg-amber-500/20 text-amber-400'
                                                     }`}>
-                                                        {isPublished(suite) ? 'Publicado' : 'Rascunho'}
+                                                        {isPublished(suite) ? t('management_page.published_label') : t('management_page.draft_label')}
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
@@ -797,7 +1095,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                                         {isDraft(suite) && (
                                                             <button
                                                                 onClick={() => { void handlePublishSuite(suite); }}
-                                                                className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all"
+                                                                className="p-2 rounded-xl bg-teal-500/10 text-teal-400 hover:bg-teal-500 hover:text-white transition-all"
                                                                 title="Publicar planejamento"
                                                             >
                                                                 Publicar
@@ -821,11 +1119,11 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                                 </td>
                                             </tr>
                                             <tr className="bg-white/[0.02] border-b border-white/5">
-                                                <td colSpan={10} className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">
-                                                    Replanejamentos: <strong className="text-[var(--text-primary)]">{Math.max((suite.versao_planejamento ?? 1) - 1, 0)}</strong>
-                                                    {' '}| Planejamento em aberto:{' '}
-                                                    <strong className={isDraft(suite) ? 'text-amber-400' : 'text-emerald-400'}>
-                                                        {isDraft(suite) ? 'Sim' : 'Não'}
+                                                <td colSpan={12} className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">
+                                                    {t('management_page.replans_label')}: <strong className="text-[var(--text-primary)]">{Math.max((suite.versao_planejamento ?? 1) - 1, 0)}</strong>
+                                                    {' '}| {t('management_page.open_planning_label')}:{' '}
+                                                    <strong className={isDraft(suite) ? 'text-amber-400' : 'text-teal-400'}>
+                                                        {isDraft(suite) ? t('management_page.open_planning_yes') : t('management_page.open_planning_no')}
                                                     </strong>
                                                 </td>
                                             </tr>
@@ -833,7 +1131,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                                         ))}
                                     </tbody>
                                 </table>
-                            )}
+                            </>)}
                         </div>
 
                         {(subTab === 'timeline' || subTab === 'overview') && waitingTimeline.length > 0 && (
@@ -852,32 +1150,97 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                         )}
 
                         {/* Paginação */}
-                        {totalPages > 1 && (
-                            <div className="flex items-center justify-between pt-3 border-t border-white/10">
-                                <button
-                                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                    disabled={currentPage === 1}
-                                    className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-[var(--text-primary)] text-sm"
-                                >
-                                    <ChevronLeft size={16} />
-                                    Anterior
-                                </button>
-                                <span className="text-xs text-[var(--text-secondary)]">
-                                    Página {currentPage} de {totalPages}
-                                </span>
-                                <button
-                                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                                    disabled={currentPage === totalPages}
-                                    className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-[var(--text-primary)] text-sm"
-                                >
-                                    Próxima
-                                    <ChevronRight size={16} />
-                                </button>
-                            </div>
-                        )}
+                        <PaginationBar
+                            currentPage={currentPage}
+                            totalPages={totalPages}
+                            totalItems={readySuites.length}
+                            pageSize={suitesPerPage}
+                            pageSizeOptions={[10, 20, 50]}
+                            onPageChange={setCurrentPage}
+                            onPageSizeChange={(s) => { setSuitesPerPage(s); setCurrentPage(1); }}
+                            itemLabel="suíte"
+                            className="pt-3 px-0 border-t border-white/10"
+                        />
                     </>
                 )}
+            </div>}
             </div>
+
+            {/* ── Modal de confirmação de importação ── */}
+            {importPreview && (
+                <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-[var(--surface)] border border-[var(--card-border)] rounded-2xl w-full max-w-2xl max-h-[80vh] flex flex-col shadow-2xl">
+                        {/* Header */}
+                        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-[var(--card-border)] shrink-0">
+                            <div>
+                                <h3 className="text-base font-bold text-[var(--text-primary)]">Prévia da Importação</h3>
+                                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                                    <span className="font-semibold text-[var(--brand-accent)]">{importPreview.suites.length}</span> suíte{importPreview.suites.length > 1 ? 's' : ''} encontrada{importPreview.suites.length > 1 ? 's' : ''} em <span className="font-medium">{importPreview.fileName}</span> · Confirme para abrir no editor e distribuir os CTs
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => { setImportPreview(null); if (suiteImportRef.current) suiteImportRef.current.value = ''; }}
+                                className="p-2 rounded-lg border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/10 transition-colors"
+                            >
+                                <ChevronDown size={15} className="rotate-90" />
+                            </button>
+                        </div>
+
+                        {/* Preview table */}
+                        <div className="overflow-y-auto flex-1 custom-scrollbar">
+                            <table className="w-full text-xs text-left border-collapse">
+                                <thead className="sticky top-0 bg-[var(--surface)]">
+                                    <tr className="border-b border-white/10 text-[var(--text-secondary)] text-[11px] uppercase tracking-wide">
+                                        <th className="px-4 py-2.5 font-medium">#</th>
+                                        <th className="px-4 py-2.5 font-medium">Título</th>
+                                        <th className="px-4 py-2.5 font-medium">Frente</th>
+                                        <th className="px-4 py-2.5 font-medium text-center">Início</th>
+                                        <th className="px-4 py-2.5 font-medium text-center">Fim</th>
+                                        <th className="px-4 py-2.5 font-medium text-center">CTs</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-white/5">
+                                    {importPreview.suites.map((s, i) => (
+                                        <tr key={i} className="hover:bg-white/5 transition-colors">
+                                            <td className="px-4 py-2 text-[var(--text-secondary)]">{i + 1}</td>
+                                            <td className="px-4 py-2 font-semibold text-[var(--text-primary)] max-w-[200px] truncate">{s.nome}</td>
+                                            <td className="px-4 py-2">
+                                                {s.frente_responsavel
+                                                    ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-500 font-semibold">{s.frente_responsavel}</span>
+                                                    : <span className="text-[var(--text-secondary)]/40">—</span>}
+                                            </td>
+                                            <td className="px-4 py-2 text-center text-[var(--text-secondary)]">
+                                                {s.data_inicio ? s.data_inicio.split('-').reverse().slice(0, 2).join('/') : '—'}
+                                            </td>
+                                            <td className="px-4 py-2 text-center text-[var(--text-secondary)]">
+                                                {s.data_fim ? s.data_fim.split('-').reverse().slice(0, 2).join('/') : '—'}
+                                            </td>
+                                            <td className="px-4 py-2 text-center font-bold text-[var(--text-primary)]">{s.total_cts}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-[var(--card-border)] shrink-0">
+                            <button
+                                onClick={() => { setImportPreview(null); if (suiteImportRef.current) suiteImportRef.current.value = ''; }}
+                                className="px-4 py-2 rounded-lg border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/10 text-sm font-semibold transition-colors"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                onClick={confirmSuiteImport}
+                                className="px-5 py-2 rounded-lg bg-[var(--brand-accent)] hover:bg-[#e94a10] text-white text-sm font-semibold flex items-center gap-2 transition-colors"
+                            >
+                                <Upload size={14} />
+                                Abrir {importPreview.suites.length} suíte{importPreview.suites.length > 1 ? 's' : ''} no Editor
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <ConfirmDialog
                 isOpen={!!confirmDeleteSuiteId}
@@ -896,6 +1259,15 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 variant="warning"
                 onConfirm={doPublishSuite}
                 onCancel={() => setConfirmPublishSuite(null)}
+            />
+
+            <ConfirmDialog
+                isOpen={confirmBulkDelete}
+                title={t('management_page.bulk_delete_title')}
+                message={t('management_page.bulk_delete_confirm', { count: selectedSuiteIds.size })}
+                confirmLabel={t('management_page.confirm_delete_suite_label')}
+                onConfirm={doBulkDelete}
+                onCancel={() => setConfirmBulkDelete(false)}
             />
         </div>
     );

@@ -194,3 +194,50 @@ export async function apiSendTemporaryPasswordEmail(params: {
 export async function apiExtendConcludedProjects(): Promise<ExtendProjectsResult> {
   return request<ExtendProjectsResult>('POST', '/api/business/projects/extend-concluded');
 }
+
+// ─── Integração externa (Azure DevOps / Jira) ────────────────────────────────
+
+export interface ProjectIntegrationResult {
+  project_id: string;
+  integration_type: 'manual' | 'azure' | 'jira';
+  api_url: string | null;
+  last_sync_at: string | null;
+}
+
+export interface SyncResult {
+  sincronizados: number;
+  erros: number;
+  mensagem: string;
+}
+
+/**
+ * Retorna a configuração de integração de um projeto (sem o token).
+ */
+export async function apiGetIntegracao(projectId: string): Promise<ProjectIntegrationResult> {
+  return request<ProjectIntegrationResult>('GET', `/api/integrations/${projectId}`);
+}
+
+/**
+ * Salva (ou atualiza) a configuração de integração de um projeto.
+ * O token é enviado aqui mas nunca fica no frontend após o save.
+ */
+export async function apiSalvarIntegracao(
+  projectId: string,
+  integration_type: 'manual' | 'azure' | 'jira',
+  api_url: string | null,
+  api_token: string | null
+): Promise<void> {
+  await request<{ success: boolean }>('POST', `/api/integrations/${projectId}`, {
+    integration_type,
+    api_url,
+    api_token,
+  });
+}
+
+/**
+ * Dispara sincronização com o Azure DevOps para o projeto.
+ * Faz upsert das falhas na tabela `falhas`.
+ */
+export async function apiSyncIntegracao(projectId: string): Promise<SyncResult> {
+  return request<SyncResult>('POST', `/api/integrations/${projectId}/sync`);
+}

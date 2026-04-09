@@ -26,6 +26,9 @@ export type TestSuite = {
   status_publicacao?: 'draft' | 'published';
   publicado_em?: string | null;
   versao_planejamento?: number;
+  frente_responsavel?: string | null;
+  cenario?: string | null;
+  total_cenarios?: number | null;
 };
 
 export type DailyPlan = {
@@ -81,13 +84,24 @@ export type Bug = {
   status: BugStatus;
   categoria?: string;
   responsavel?: string;
-  evidencia_url?: string; // Link para print/log
-  bloqueante: boolean; // Se bloqueia a execução
-  ambiente?: string; // UAT, Homologação, Produção
-  status_completude: boolean; // Se foi enriquecido com todos os dados
-  enviado_para_dev: boolean; // Se já foi enviado/notificado ao Dev
-  enviado_em?: string | null; // Quando foi enviado ao Dev
+  evidencia_url?: string;
+  bloqueante: boolean;
+  ambiente?: string;
+  status_completude: boolean;
+  enviado_para_dev: boolean;
+  enviado_em?: string | null;
   created_at: string;
   updated_at?: string;
-  resolved_at?: string | null; // Preenchido automaticamente quando status = 'Fechado'
+  resolved_at?: string | null;
+  // Campos de integração externa
+  source?: 'manual' | 'azure' | 'jira';
+  external_id?: string | null;
+  frente?: string | null;
+};
+
+export type ProjectIntegration = {
+  project_id: string;
+  integration_type: 'manual' | 'azure' | 'jira';
+  api_url?: string | null;
+  last_sync_at?: string | null;
 };

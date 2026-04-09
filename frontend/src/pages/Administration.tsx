@@ -3,9 +3,9 @@ import { supabase } from '../supabase';
 import {
     apiCreateUser,
     apiUpdateUser,
-    apiSendWelcomeEmail,
 } from '../services/api';
-import { UserPlus, Mail, CheckCircle2, Plus } from 'lucide-react';
+import { UserPlus, CheckCircle2, Plus, Pencil, Trash2, ChevronDown } from 'lucide-react';
+import { CredentialsModal } from '../components/administration/CredentialsModal';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { clsx } from 'clsx';
@@ -13,6 +13,7 @@ import type { Client, Project } from '../types';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { useTranslation } from 'react-i18next';
 import { ClientModal } from '../components/administration/ClientModal';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { toast } from 'sonner';
 import { ProjectModal } from '../components/administration/ProjectModal';
 import { CreateUserModal } from '../components/administration/CreateUserModal';
@@ -40,10 +41,11 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
     const { profile: currentUserProfile } = useAuth();
     const {
         clients, projects,
-        addClient, updateClient,
+        addClient, updateClient, deleteClient,
         addProject, updateProject,
     } = useData();
 
+    const [tableOpen, setTableOpen] = useState(true);
     const [profiles, setProfiles] = useState<Profile[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -56,6 +58,8 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
     const [isEditUserModalOpen, setIsEditUserModalOpen] = useState(false);
     const [editingEntity, setEditingEntity] = useState<Client | Project | null>(null);
     const [editingUser, setEditingUser] = useState<Profile | null>(null);
+    const [confirmDeleteClientId, setConfirmDeleteClientId] = useState<string | null>(null);
+    const [credentialsModal, setCredentialsModal] = useState<{ email: string; tempPassword: string; isReset?: boolean } | null>(null);
 
     const isAdmin = currentUserProfile?.role === 'Admin';
     const isSupervisor = currentUserProfile?.role === 'Supervisor';
@@ -100,51 +104,16 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
                 resetPassword: userData.resetPassword,
             });
 
-            let emailStatus = '';
-            if (result.newPassword) {
-                const emailResult = await apiSendWelcomeEmail({
-                    to: userData.email,
-                    userEmail: userData.email,
-                    password: result.newPassword,
-                    role: userData.role,
-                    createdBy: currentUserProfile?.email || 'admin',
-                    dashboardUrl: window.location.origin,
-                });
-
-                emailStatus = emailResult.success
-                    ? '\n\n📧 E-mail enviado com nova senha para: ' + userData.email
-                    : `\n\n⚠️ Erro ao enviar e-mail. Envie a nova senha manualmente:\n🔑 ${result.newPassword}`;
-            }
-
             fetchProfiles();
             setIsEditUserModalOpen(false);
             setEditingUser(null);
 
-            const successMessage = result.newPassword
-                ? `✅ USUÁRIO ATUALIZADO COM SUCESSO!
-
-📧 Email: ${userData.email}
-🔑 Nova senha: ${result.newPassword}
-👤 Perfil: ${userData.role}${emailStatus}
-
-⚠️ IMPORTANTE:
-1. Anote a nova senha (caso e-mail não chegue)
-2. Usuário pode fazer login com: ${userData.email}
-3. Recomende trocar a senha no próximo acesso
-
-💡 Alterações aplicadas com sucesso!`
-                : `✅ USUÁRIO ATUALIZADO COM SUCESSO!
-
-📧 Email: ${userData.email}
-👤 Perfil: ${userData.role}
-
-✓ Alterações aplicadas
-✓ Usuário mantém a senha atual
-✓ Pode fazer login normalmente
-
-💡 Usuário notificado das mudanças!`;
-
-            toast.success(successMessage.split('\n')[0].replace('✅ ', ''));
+            if (result.newPassword) {
+                // Mostrar modal com as novas credenciais (sem envio de e-mail)
+                setCredentialsModal({ email: userData.email, tempPassword: result.newPassword, isReset: true });
+            } else {
+                toast.success(`Usuário atualizado: ${userData.email}`);
+            }
 
         } catch (err: unknown) {
             console.error('❌ Erro ao editar usuário:', err);
@@ -161,26 +130,11 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
         try {
             const { tempPassword } = await apiCreateUser(email, role);
 
-            // Aguardar trigger handle_new_user() processar o perfil
-            await new Promise(resolve => setTimeout(resolve, 500));
-
-            const emailResult = await apiSendWelcomeEmail({
-                to: email,
-                userEmail: email,
-                password: tempPassword,
-                role,
-                createdBy: currentUserProfile?.email || 'admin',
-                dashboardUrl: window.location.origin,
-            });
-
-            const emailStatus = emailResult.success
-                ? '\n\n📧 E-MAIL ENVIADO COM SUCESSO!\n✅ Usuário receberá as credenciais por e-mail em alguns segundos'
-                : `\n\n⚠️ ATENÇÃO: E-mail não foi enviado\nMotivo: ${emailResult.error}\n\n💡 Envie as credenciais manualmente para o usuário`;
-
-            toast.success(`Usuário criado: ${email} — Senha temporária: ${tempPassword}`);
-
             fetchProfiles();
             setIsUserModalOpen(false);
+
+            // Mostrar modal com as credenciais (sem envio de e-mail)
+            setCredentialsModal({ email, tempPassword });
 
         } catch (err: unknown) {
             console.error('❌ Error creating user:', err);
@@ -252,9 +206,20 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
                 )}
             </div>
 
-            {/* Main Content */}
-            <div className="ui-table-shell flex-1 flex flex-col min-h-0">
-                <div className="overflow-x-auto overflow-y-auto custom-scrollbar">
+            {/* Main Content - collapsible */}
+            <div className="ui-table-shell flex-1 flex flex-col min-h-0 overflow-hidden p-0">
+                <button
+                    type="button"
+                    onClick={() => setTableOpen(o => !o)}
+                    className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors shrink-0"
+                >
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">
+                        {activeTab === 'users' ? t('sidebar.users') : activeTab === 'clients' ? t('administration_page.clients_tab') : t('sidebar.projects')}
+                    </span>
+                    <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${tableOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {tableOpen && (
+                <div className="border-t border-[var(--card-border)] overflow-x-auto overflow-y-auto custom-scrollbar flex-1">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="border-b border-white/5 bg-white/[0.02]">
@@ -269,6 +234,7 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
                                     <>
                                         <th className="px-6 py-4 text-xs font-semibold text-[var(--text-secondary)] tracking-wide">{t('administration_page.client')}</th>
                                         <th className="px-6 py-4 text-xs font-semibold text-[var(--text-secondary)] tracking-wide">CNPJ</th>
+                                        <th className="px-6 py-4 text-xs font-semibold text-[var(--text-secondary)] tracking-wide text-right">{t('bugs_page.table_actions')}</th>
                                     </>
                                 )}
                                 {activeTab === 'projects' && (
@@ -319,6 +285,28 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
                                 <tr key={client.id} className="hover:bg-white/[0.03] transition-colors group">
                                     <td className="px-6 py-4 font-semibold text-[var(--text-primary)]">{client.nome}</td>
                                     <td className="px-6 py-4 text-[var(--text-secondary)] font-mono text-sm">{client.cnpj || '---'}</td>
+                                    <td className="px-6 py-4">
+                                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            {(isAdmin || isSupervisor) && (
+                                                <button
+                                                    onClick={() => { setEditingEntity(client); setIsClientModalOpen(true); }}
+                                                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                                                    title="Editar cliente"
+                                                >
+                                                    <Pencil size={15} />
+                                                </button>
+                                            )}
+                                            {isAdmin && (
+                                                <button
+                                                    onClick={() => setConfirmDeleteClientId(client.id)}
+                                                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                                    title="Excluir cliente"
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </td>
                                 </tr>
                             ))}
 
@@ -335,6 +323,7 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
                         </tbody>
                     </table>
                 </div>
+                )}
             </div>
 
             <ClientModal
@@ -381,6 +370,24 @@ export default function Administration({ tab = 'users' }: AdministrationProps) {
                 onClose={() => { setIsEditUserModalOpen(false); setEditingUser(null); }}
                 onSubmit={(data) => handleEditUser(data)}
             />
+
+            <ConfirmDialog
+                isOpen={!!confirmDeleteClientId}
+                title="Excluir cliente"
+                message={`Tem certeza que deseja excluir "${clients.find(c => c.id === confirmDeleteClientId)?.nome}"? Todos os projetos associados perderão o vínculo.`}
+                confirmLabel="Excluir"
+                onConfirm={async () => { await deleteClient(confirmDeleteClientId!); setConfirmDeleteClientId(null); }}
+                onCancel={() => setConfirmDeleteClientId(null)}
+            />
+
+            {credentialsModal && (
+                <CredentialsModal
+                    email={credentialsModal.email}
+                    tempPassword={credentialsModal.tempPassword}
+                    isReset={credentialsModal.isReset}
+                    onClose={() => setCredentialsModal(null)}
+                />
+            )}
         </div>
     );
 }

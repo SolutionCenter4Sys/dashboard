@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
+import { getPhaseConfig } from '../../utils/projectPhases';
 
 interface ProjectSelectionPanelProject {
     id: string;
@@ -196,11 +197,12 @@ export function ProjectSelectionPanel({
                                                 'text-[10px] font-bold px-2.5 py-1 rounded-lg border tracking-wide',
                                                 isActive
                                                     ? 'bg-white/20 border-white/30 text-white'
-                                                    : project.fase === 'Execução'
-                                                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
-                                                        : project.fase === 'Planejamento'
-                                                            ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-400'
-                                                            : 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-400'
+                                                    : clsx(
+                                                        getPhaseConfig(project.fase).bg,
+                                                        getPhaseConfig(project.fase).border,
+                                                        getPhaseConfig(project.fase).text,
+                                                        getPhaseConfig(project.fase).textDark,
+                                                    )
                                             )}>
                                                 {project.fase}
                                             </span>

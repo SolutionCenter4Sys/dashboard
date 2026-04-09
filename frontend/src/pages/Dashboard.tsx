@@ -13,7 +13,8 @@ import {
     Area,
     Tooltip,
 } from 'recharts';
-import { Download, Edit3, Save, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Download, Edit3, Save, ChevronDown } from 'lucide-react';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { useData } from '../contexts/DataContext';
 import { exportToPDF } from '../services/ExportService';
 import { useAuth } from '../contexts/AuthContext';
@@ -46,7 +47,6 @@ const IMPORTANT_POINTS_KEY = 'qa_nexus_important_points_v1';
 const KPI_LAYOUT_KEY = 'qa_nexus_kpi_layout_v1';
 const EXECUTED_HISTORY_KEY = 'qa_executed_today_history_v1';
 const STATUS_OVERRIDE_KEY = 'qa_nexus_status_override_v1';
-const SUITES_PER_PAGE = 5;
 const KPI_PRIORITY_KEYS = ['gap', 'bugs_dev'] as const;
 const KPI_OPTIONAL_KEYS = ['realizado', 'total_cts', 'finalizado'] as const;
 const KPI_KEYS = [...KPI_PRIORITY_KEYS, ...KPI_OPTIONAL_KEYS] as const;
@@ -144,6 +144,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     const [importantPoints, setImportantPoints] = useState('');
     const [importantMeta, setImportantMeta] = useState<{ updatedAt: string; updatedBy: string } | null>(null);
     const [suitePage, setSuitePage] = useState(1);
+    const [suitePageSize, setSuitePageSize] = useState(5);
     const [statusOverride, setStatusOverride] = useState<StatusCode | null>(() => {
         try {
             const raw = localStorage.getItem(STATUS_OVERRIDE_KEY);
@@ -155,6 +156,12 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     });
     const pointsRef = useRef<HTMLTextAreaElement>(null);
     const suiteOwnershipMap = useMemo(() => getSuiteOwnershipMap(), []);
+    // Seções colapsáveis
+    const [kpiOpen, setKpiOpen] = useState(true);
+    const [suiteTableOpen, setSuiteTableOpen] = useState(true);
+    const [chartsOpen, setChartsOpen] = useState(true);
+    const [dailyStatusOpen, setDailyStatusOpen] = useState(true);
+
     const [kpiOrder, setKpiOrder] = useState<KpiKey[]>(() => {
         try {
             const raw = localStorage.getItem(KPI_LAYOUT_KEY);
@@ -794,8 +801,8 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
         }
     }, [filteredProjects, macroStatus, metrics.healthScore, metrics.gapPercent, dateRange.start, dateRange.end, addNotification, t]);
 
-    const totalSuitePages = Math.max(1, Math.ceil(suiteRows.length / SUITES_PER_PAGE));
-    const paginatedSuiteRows = suiteRows.slice((suitePage - 1) * SUITES_PER_PAGE, suitePage * SUITES_PER_PAGE);
+    const totalSuitePages = Math.max(1, Math.ceil(suiteRows.length / suitePageSize));
+    const paginatedSuiteRows = suiteRows.slice((suitePage - 1) * suitePageSize, suitePage * suitePageSize);
 
     // Dynamic tick interval: show ~10 labels regardless of data length
     const burnupTickInterval = useMemo(() => {
@@ -841,7 +848,17 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             </div>
 
             {subTab !== 'daily-status' && (
-            <div className="flex flex-col gap-3">
+            <div className="glass-panel rounded-2xl overflow-hidden border border-white/10 p-0">
+                <button
+                    type="button"
+                    onClick={() => setKpiOpen(o => !o)}
+                    className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors"
+                >
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('dashboard_page.kpi_section_title') || 'Métricas & KPIs'}</span>
+                    <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${kpiOpen ? 'rotate-180' : ''}`} />
+                </button>
+            {kpiOpen && (
+            <div className="border-t border-white/10 px-4 pb-4 pt-3 flex flex-col gap-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     {kpiOrder.map((kpiKey) => {
                         const kpi = topKpiMap[kpiKey];
@@ -1033,31 +1050,21 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                 </div>
             </div>
             )}
+            </div>
+            )}
 
             {subTab !== 'daily-status' && (
-            <div className="glass-panel rounded-2xl p-4">
-                <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('dashboard_page.suite_evolution')}</h3>
-                    {totalSuitePages > 1 ? (
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setSuitePage((p) => Math.max(1, p - 1))}
-                                disabled={suitePage === 1}
-                                className="p-1 rounded-lg border border-white/10 disabled:opacity-40 hover:bg-white/5"
-                            >
-                                <ChevronLeft size={14} />
-                            </button>
-                            <span className="text-[11px] text-[var(--text-secondary)]">{t('dashboard_page.page_of', { page: suitePage, total: totalSuitePages })}</span>
-                            <button
-                                onClick={() => setSuitePage((p) => Math.min(totalSuitePages, p + 1))}
-                                disabled={suitePage === totalSuitePages}
-                                className="p-1 rounded-lg border border-white/10 disabled:opacity-40 hover:bg-white/5"
-                            >
-                                <ChevronRight size={14} />
-                            </button>
-                        </div>
-                    ) : null}
-                </div>
+            <div className="glass-panel rounded-2xl overflow-hidden border border-white/10 p-0">
+                <button
+                    type="button"
+                    onClick={() => setSuiteTableOpen(o => !o)}
+                    className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors"
+                >
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('dashboard_page.suite_evolution')}</span>
+                    <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${suiteTableOpen ? 'rotate-180' : ''}`} />
+                </button>
+            {suiteTableOpen && (
+            <div className="border-t border-white/10 p-4">
                 <div className="overflow-x-auto">
                     <table className="w-full text-[12px]">
                         <thead>
@@ -1100,10 +1107,34 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         </tbody>
                     </table>
                 </div>
+                <PaginationBar
+                    currentPage={suitePage}
+                    totalPages={totalSuitePages}
+                    totalItems={suiteRows.length}
+                    pageSize={suitePageSize}
+                    pageSizeOptions={[5, 10, 20]}
+                    onPageChange={setSuitePage}
+                    onPageSizeChange={(s) => { setSuitePageSize(s); setSuitePage(1); }}
+                    itemLabel="suíte"
+                    className="px-0 border-t border-white/10"
+                />
+            </div>
+            )}
             </div>
             )}
 
             {subTab !== 'daily-status' && (
+            <div className="glass-panel rounded-2xl overflow-hidden border border-white/10 p-0">
+                <button
+                    type="button"
+                    onClick={() => setChartsOpen(o => !o)}
+                    className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors"
+                >
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('dashboard_page.chart_planned_vs_realized')}</span>
+                    <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${chartsOpen ? 'rotate-180' : ''}`} />
+                </button>
+            {chartsOpen && (
+            <div className="border-t border-white/10 p-4 flex flex-col gap-4">
             <ChartCard title={t('dashboard_page.chart_planned_vs_realized')}>
                 <ResponsiveContainer width="100%" height={420}>
                     <AreaChart data={burnupData}>
@@ -1128,7 +1159,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                     </AreaChart>
                 </ResponsiveContainer>
             </ChartCard>
-            )}
 
             {subTab === 'overview' && (
             <div className="grid grid-cols-1 gap-4">
@@ -1149,7 +1179,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             </div>
             )}
 
-            {subTab !== 'daily-status' && (
             <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
                 <ChartCard title={t('dashboard_page.execution_status')}>
                     <PieWithLegend data={executionStatusPieData} totalLabel={t('common.execution')} />
@@ -1167,8 +1196,22 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                     <PieWithLegend data={bugsByCategoryData} totalLabel={t('common.bugs')} />
                 </ChartCard>
             </div>
+            </div>
+            )}
+            </div>
             )}
             {subTab === 'daily-status' && (
+            <div className="glass-panel rounded-2xl overflow-hidden border border-white/10 p-0">
+                <button
+                    type="button"
+                    onClick={() => setDailyStatusOpen(o => !o)}
+                    className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors"
+                >
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('dashboard_page.daily_status_title') || 'Status Diário'}</span>
+                    <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${dailyStatusOpen ? 'rotate-180' : ''}`} />
+                </button>
+            {dailyStatusOpen && (
+            <div className="border-t border-white/10 p-4">
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                     <DailyStatusBoard projectId={focusedProject?.id} />
                     <div className="glass-panel rounded-2xl p-4 border border-white/10">
@@ -1199,6 +1242,9 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         )}
                     </div>
                 </div>
+            </div>
+            )}
+            </div>
             )}
             </div>
         </>

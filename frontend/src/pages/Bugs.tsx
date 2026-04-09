@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
     Bug as BugIcon,
     Bell,
@@ -8,17 +8,26 @@ import {
     PieChart as PieChartIcon,
     FileText,
     AlertCircle,
-    CheckCircle
+    CheckCircle,
+    ChevronDown,
+    RefreshCw,
+    CheckSquare,
+    Square,
+    CheckCheck,
+    X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationContext';
-import { differenceInHours, parseISO } from 'date-fns';
+import { differenceInHours, parseISO, format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import type { Bug, BugSeverity, BugStatus } from '../types';
 import { exportToPDF } from '../services/ExportService';
-import { apiGetProjectUsers } from '../services/api';
+import { apiGetProjectUsers, apiGetIntegracao, apiSyncIntegracao } from '../services/api';
+import type { ProjectIntegrationResult } from '../services/api';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { BugFormModal } from '../components/bugs/BugFormModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { toast } from 'sonner';
@@ -52,7 +61,7 @@ interface BugsProps {
 
 export default function Bugs({ mode = 'bugs' }: BugsProps) {
     const { t } = useTranslation();
-    const { activeProjectId, bugs, deleteBug, projects, suites } = useData();
+    const { activeProjectId, bugs, deleteBug, updateBug, projects, suites } = useData();
     const { profile } = useAuth();
     const { addNotification: _addNotification } = useNotifications();
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -61,9 +70,20 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
     const [pendingDraft, setPendingDraft] = useState<{ suiteId: string; suiteName: string } | null>(null);
     const [isPendingFlowActive, setIsPendingFlowActive] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
-    const BUGS_PER_PAGE = 10;
+    const [bugsPerPage, setBugsPerPage] = useState(10);
+    const [pendingOpen, setPendingOpen] = useState(true);
+    const [tableOpen, setTableOpen] = useState(true);
+    const [metricsOpen, setMetricsOpen] = useState(true);
+    const [distOpen, setDistOpen] = useState(true);
     const [projectUserEmails, setProjectUserEmails] = useState<string[]>([]);
     const [confirmDeleteBugId, setConfirmDeleteBugId] = useState<string | null>(null);
+    const [integracao, setIntegracao] = useState<ProjectIntegrationResult | null>(null);
+    const [syncing, setSyncing] = useState(false);
+
+    // Multi-seleção
+    const [selectedBugIds, setSelectedBugIds] = useState<Set<string>>(new Set());
+    const [bulkBugStatus, setBulkBugStatus] = useState('');
+    const [confirmBulkDeleteBugs, setConfirmBulkDeleteBugs] = useState(false);
 
     const openCreateBugForm = (clearPendingDraft: boolean = true) => {
         if (clearPendingDraft) setPendingDraft(null);
@@ -147,10 +167,10 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
         });
     }, [projectBugs]);
 
-    const totalPages = Math.max(1, Math.ceil(orderedProjectBugs.length / BUGS_PER_PAGE));
+    const totalPages = Math.max(1, Math.ceil(orderedProjectBugs.length / bugsPerPage));
     const paginatedProjectBugs = useMemo(
-        () => orderedProjectBugs.slice((currentPage - 1) * BUGS_PER_PAGE, currentPage * BUGS_PER_PAGE),
-        [orderedProjectBugs, currentPage]
+        () => orderedProjectBugs.slice((currentPage - 1) * bugsPerPage, currentPage * bugsPerPage),
+        [orderedProjectBugs, currentPage, bugsPerPage]
     );
 
     const severityData = useMemo(() => {
@@ -215,9 +235,81 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
         setConfirmDeleteBugId(null);
     };
 
+    // ── Ações em massa de bugs ──
+    const toggleSelectBug = (id: string) => {
+        setSelectedBugIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const toggleSelectAllBugs = (visibleIds: string[]) => {
+        if (visibleIds.every(id => selectedBugIds.has(id))) {
+            setSelectedBugIds(new Set());
+        } else {
+            setSelectedBugIds(new Set(visibleIds));
+        }
+    };
+
+    const clearBugSelection = () => setSelectedBugIds(new Set());
+
+    const doBulkDeleteBugs = () => {
+        const ids = Array.from(selectedBugIds);
+        for (const id of ids) deleteBug(id);
+        clearBugSelection();
+        setConfirmBulkDeleteBugs(false);
+        toast.success(`${ids.length} falha(s) excluída(s).`);
+    };
+
+    const doBulkBugStatusChange = async (status: string) => {
+        if (!status) return;
+        const ids = Array.from(selectedBugIds);
+        const bugsToUpdate = bugs.filter(b => ids.includes(b.id));
+        for (const bug of bugsToUpdate) {
+            await updateBug({ ...bug, status: status as Bug['status'] });
+        }
+        clearBugSelection();
+        setBulkBugStatus('');
+        toast.success(`Status de ${ids.length} falha(s) atualizado para "${status}".`);
+    };
+
     useEffect(() => {
         setCurrentPage(1);
     }, [activeProjectId, searchTerm, bugs.length]);
+
+    // Carrega configuração de integração e dispara sync automático ao trocar de projeto
+    const executarSync = useCallback(async (projectId: string, silencioso = false) => {
+        setSyncing(true);
+        try {
+            const result = await apiSyncIntegracao(projectId);
+            if (!silencioso || result.sincronizados > 0) {
+                toast.success(result.mensagem);
+            }
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Erro ao sincronizar';
+            if (!silencioso) toast.error(msg);
+        } finally {
+            setSyncing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!activeProjectId) {
+            setIntegracao(null);
+            return;
+        }
+        apiGetIntegracao(activeProjectId)
+            .then((config) => {
+                setIntegracao(config);
+                // Sync automático silencioso ao entrar (só se integração configurada)
+                if (config.integration_type !== 'manual') {
+                    void executarSync(activeProjectId, true);
+                }
+            })
+            .catch(() => setIntegracao(null));
+    }, [activeProjectId, executarSync]);
 
     if (!activeProjectId) {
         return (
@@ -244,13 +336,36 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                     <h1 className="ui-page-title">
                         {mode === 'impacts' ? 'Controle de Falhas' : t('bugs_page.title')}
                     </h1>
-                    <p className="text-sm text-[var(--text-secondary)] truncate" title={`${activeProject?.nome_projeto || ''} • ${projectBugs.length} ${t('dashboard_page.stat_defects') || 'Defeitos'}`}>
-                        {activeProject?.nome_projeto} • {projectBugs.length} {t('dashboard_page.stat_defects') || 'Defeitos'}
-                    </p>
-                    
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm text-[var(--text-secondary)]">
+                            {activeProject?.nome_projeto} • {projectBugs.length} {t('dashboard_page.stat_defects') || 'Defeitos'}
+                        </p>
+                        {integracao && integracao.integration_type !== 'manual' && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 uppercase tracking-wide">
+                                {integracao.integration_type === 'azure' ? t('bugs_page.integration_azure') : t('bugs_page.integration_jira')}
+                                {integracao.last_sync_at && (
+                                    <span className="ml-1 font-normal text-blue-400/70">
+                                        · {t('bugs_page.last_sync_badge', { date: format(new Date(integracao.last_sync_at), "dd/MM HH:mm", { locale: ptBR }) })}
+                                    </span>
+                                )}
+                            </span>
+                        )}
+                    </div>
                 </div>
 
                 <div className="ui-toolbar">
+                    {/* Botão de sincronização (só aparece quando há integração configurada) */}
+                    {integracao && integracao.integration_type !== 'manual' && (
+                        <button
+                            onClick={() => { if (activeProjectId) void executarSync(activeProjectId, false); }}
+                            disabled={syncing}
+                            className="flex items-center gap-2 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/20 px-4 py-2 rounded-xl transition-all disabled:opacity-50"
+                            title={t('bugs_page.sync_title')}
+                        >
+                            <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} />
+                            {syncing ? t('bugs_page.syncing') : t('bugs_page.sync_button')}
+                        </button>
+                    )}
                     <button
                         onClick={handleOpenPendingAlerts}
                         className="relative flex items-center gap-2 bg-white/5 hover:bg-white/10 text-[var(--text-primary)] px-4 py-2 rounded-xl transition-all border border-white/10"
@@ -284,36 +399,48 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                 </div>
             </div>
 
-            <div className="flex flex-wrap gap-3 shrink-0">
-                {mode === 'impacts' && (
-                    <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
-                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">BUGS TOTAIS</span>
-                        <span className="text-2xl font-black text-[var(--text-primary)]">{projectBugs.length}</span>
-                    </div>
-                )}
-                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
-                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.mttr_average')}</span>
-                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.mttr}</span>
-                </div>
-                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
-                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.active_aging')}</span>
-                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.aging}</span>
-                </div>
-                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
-                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.resolved')}</span>
-                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.resolvedCount}</span>
-                </div>
-                <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
-                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.backlog')}</span>
-                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.activeCount}</span>
-                </div>
-                <div
-                    className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]"
-                    title={t('bugs_page.total_pending_bugs_title')}
+            <div className="ui-card overflow-hidden p-0 shrink-0">
+                <button
+                    type="button"
+                    onClick={() => setMetricsOpen(o => !o)}
+                    className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors"
                 >
-                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">⚠️ {t('bugs_page.pending')}</span>
-                    <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.incompleteCount}</span>
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('bugs_page.metrics_section') || 'Métricas'}</span>
+                    <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${metricsOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {metricsOpen && (
+                <div className="border-t border-[var(--card-border)] px-4 py-3 flex flex-wrap gap-3">
+                    {mode === 'impacts' && (
+                        <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                            <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">BUGS TOTAIS</span>
+                            <span className="text-2xl font-black text-[var(--text-primary)]">{projectBugs.length}</span>
+                        </div>
+                    )}
+                    <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.mttr_average')}</span>
+                        <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.mttr}</span>
+                    </div>
+                    <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.active_aging')}</span>
+                        <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.aging}</span>
+                    </div>
+                    <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.resolved')}</span>
+                        <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.resolvedCount}</span>
+                    </div>
+                    <div className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]">
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{t('bugs_page.backlog')}</span>
+                        <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.activeCount}</span>
+                    </div>
+                    <div
+                        className="glass-panel px-4 py-3 rounded-xl border border-[var(--card-border)] flex flex-col gap-0.5 min-w-[110px]"
+                        title={t('bugs_page.total_pending_bugs_title')}
+                    >
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)] tracking-wide uppercase">⚠️ {t('bugs_page.pending')}</span>
+                        <span className="text-2xl font-black text-[var(--text-primary)]">{bugMetrics.incompleteCount}</span>
+                    </div>
                 </div>
+                )}
             </div>
 
             <div className="flex-1 min-h-0 flex flex-col gap-8">
@@ -326,17 +453,28 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                     />
                 </div>
 
-                <div className="ui-card border-white/5">
-                    <div className="flex items-center justify-between mb-3">
-                        <h4 className="text-sm font-bold text-[var(--text-primary)]">{t('bugs_page.pending_for_editing')}</h4>
-                        <span className="text-xs px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold">
-                            {t('bugs_page.pending_count', { count: incompleteProjectBugs.length })}
-                        </span>
-                    </div>
+                <div className="ui-card overflow-hidden p-0">
+                    <button
+                        type="button"
+                        onClick={() => setPendingOpen(o => !o)}
+                        className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-white/5 transition-colors"
+                    >
+                        <div className="flex items-center gap-3">
+                            <span className="text-base font-bold text-[var(--text-primary)]">{t('bugs_page.pending_for_editing')}</span>
+                            {incompleteProjectBugs.length > 0 && (
+                                <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold">
+                                    {incompleteProjectBugs.length} pendente{incompleteProjectBugs.length > 1 ? 's' : ''}
+                                </span>
+                            )}
+                        </div>
+                        <ChevronDown size={18} className={`text-[var(--text-secondary)] transition-transform duration-200 ${pendingOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {pendingOpen && (
+                    <div className="border-t border-[var(--card-border)] px-5 py-4">
                     {incompleteProjectBugs.length === 0 ? (
                         <p className="text-xs text-[var(--text-secondary)]">{t('bugs_page.no_pending_now')}</p>
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-56 overflow-y-auto custom-scrollbar pr-1">
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                             {incompleteProjectBugs.slice(0, 9).map((bug) => (
                                 <div key={bug.id} className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 flex flex-col gap-2">
                                     <div className="flex items-center justify-between gap-2">
@@ -362,19 +500,84 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                             ))}
                         </div>
                     )}
+                    </div>
+                    )}
                 </div>
 
-                <div className="ui-table-shell flex flex-col flex-1">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--card-border)]">
-                        <h4 className="text-sm font-bold text-[var(--text-primary)]">{t('bugs_page.all_bugs')}</h4>
-                        <span className="text-xs text-[var(--text-secondary)]">
-                            {t('bugs_page.records_count', { count: orderedProjectBugs.length })}
-                        </span>
+                <div className="ui-card overflow-hidden p-0">
+                    <button
+                        type="button"
+                        onClick={() => setTableOpen(o => !o)}
+                        className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-white/5 transition-colors"
+                    >
+                        <div className="flex items-center gap-3">
+                            <span className="text-base font-bold text-[var(--text-primary)]">{t('bugs_page.all_bugs')}</span>
+                            <span className="text-xs bg-rose-500/10 text-rose-400 px-2 py-0.5 rounded-full border border-rose-500/20">
+                                {orderedProjectBugs.length} {orderedProjectBugs.length === 1 ? 'falha' : 'falhas'}
+                            </span>
+                        </div>
+                        <ChevronDown size={18} className={`text-[var(--text-secondary)] transition-transform duration-200 ${tableOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {tableOpen && (
+                    <div className="border-t border-[var(--card-border)]">
+                    <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--card-border)] gap-3 flex-wrap">
+                        {selectedBugIds.size > 0 ? (
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-semibold text-orange-400">
+                                    <CheckCheck size={13} className="inline mr-1" />
+                                    {t('bugs_page.selected_items_count', { count: selectedBugIds.size })}
+                                </span>
+                                <select
+                                    value={bulkBugStatus}
+                                    onChange={(e) => { void doBulkBugStatusChange(e.target.value); }}
+                                    className="text-xs px-2 py-0.5 rounded-lg bg-[var(--surface)] border border-[var(--card-border)] text-[var(--text-secondary)] outline-none cursor-pointer"
+                                >
+                                    <option value="">{t('bugs_page.bulk_change_status')}</option>
+                                    <option value="Novo">{t('dashboard_page.bug_status_new')}</option>
+                                    <option value="Em Correção">{t('dashboard_page.bug_status_in_fix')}</option>
+                                    <option value="Re-teste">{t('dashboard_page.bug_status_retest')}</option>
+                                    <option value="Fechado">{t('dashboard_page.bug_status_closed')}</option>
+                                    <option value="Dúvida">{t('dashboard_page.bug_status_question')}</option>
+                                    <option value="Não é Defeito">{t('dashboard_page.bug_status_not_defect')}</option>
+                                    <option value="Duplicado">{t('dashboard_page.bug_status_duplicated')}</option>
+                                    <option value="Concluído">{t('dashboard_page.bug_status_done')}</option>
+                                    <option value="Cancelado">{t('dashboard_page.bug_status_canceled')}</option>
+                                </select>
+                                {canDelete && (
+                                    <button
+                                        onClick={() => setConfirmBulkDeleteBugs(true)}
+                                        className="text-xs px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white transition-all border border-rose-500/20"
+                                    >
+                                        <Trash2 size={11} className="inline mr-1" />
+                                        {t('bugs_page.bulk_delete_label')}
+                                    </button>
+                                )}
+                                <button onClick={clearBugSelection} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]" title={t('common_actions.clear_selection')}>
+                                    <X size={13} />
+                                </button>
+                            </div>
+                        ) : (
+                            <span className="text-xs text-[var(--text-secondary)]">
+                                {t('bugs_page.records_count', { count: orderedProjectBugs.length })}
+                            </span>
+                        )}
                     </div>
                     <div className="overflow-x-auto overflow-y-auto flex-1 custom-scrollbar">
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="border-b border-white/5 bg-white/5 sticky top-0 z-10 backdrop-blur-md">
+                                    <th className="px-3 py-3 w-8">
+                                        <button
+                                            onClick={() => toggleSelectAllBugs(paginatedProjectBugs.map(b => b.id))}
+                                            className="text-[var(--text-secondary)] hover:text-orange-400 transition-colors"
+                                            title={t('management_page.select_all_page')}
+                                        >
+                                            {paginatedProjectBugs.length > 0 && paginatedProjectBugs.every(b => selectedBugIds.has(b.id))
+                                                ? <CheckSquare size={14} />
+                                                : <Square size={14} />
+                                            }
+                                        </button>
+                                    </th>
                                     <th className="px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] tracking-wide">ID / Bug</th>
                                     <th className="px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] tracking-wide">Suíte / Frente</th>
                                     <th className="px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] tracking-wide min-w-[280px]">Descrição da Falha</th>
@@ -395,8 +598,23 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                                         key={bug.id}
                                         className="hover:bg-white/5 transition-colors group"
                                     >
+                                        <td className="px-3 py-3 align-top">
+                                            <button
+                                                onClick={() => toggleSelectBug(bug.id)}
+                                                className={`transition-colors ${selectedBugIds.has(bug.id) ? 'text-orange-400' : 'text-[var(--text-secondary)] hover:text-orange-400'}`}
+                                            >
+                                                {selectedBugIds.has(bug.id) ? <CheckSquare size={14} /> : <Square size={14} />}
+                                            </button>
+                                        </td>
                                         <td className="px-4 py-3 align-top">
-                                            <span className="text-blue-400 font-mono text-xs">{bug.issue_key}</span>
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-blue-400 font-mono text-xs">{bug.issue_key}</span>
+                                                {bug.source && bug.source !== 'manual' && (
+                                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400 uppercase tracking-wide">
+                                                        {bug.source === 'azure' ? 'ADO' : bug.source}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3 align-top">
                                             <div className="flex flex-col">
@@ -500,7 +718,7 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                                 ))}
                                 {orderedProjectBugs.length === 0 && (
                                     <tr>
-                                        <td colSpan={12} className="px-6 py-12 text-center text-gray-500">
+                                        <td colSpan={14} className="px-6 py-12 text-center text-gray-500">
                                             Nenhum bug encontrado para este projeto.
                                         </td>
                                     </tr>
@@ -508,33 +726,32 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                             </tbody>
                         </table>
                     </div>
-                    {orderedProjectBugs.length > 0 && (
-                        <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--card-border)]">
-                            <button
-                                type="button"
-                                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-                                disabled={currentPage === 1}
-                                className="text-xs px-3 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--surface)] transition-colors"
-                            >
-                                Anterior
-                            </button>
-                            <span className="text-xs text-[var(--text-secondary)]">
-                                Página {currentPage} de {totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-                                disabled={currentPage === totalPages}
-                                className="text-xs px-3 py-1.5 rounded-md border border-[var(--card-border)] text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--surface)] transition-colors"
-                            >
-                                Próxima
-                            </button>
-                        </div>
+                    <PaginationBar
+                        currentPage={currentPage}
+                        totalPages={totalPages}
+                        totalItems={orderedProjectBugs.length}
+                        pageSize={bugsPerPage}
+                        pageSizeOptions={[10, 20, 50]}
+                        onPageChange={setCurrentPage}
+                        onPageSizeChange={(s) => { setBugsPerPage(s); setCurrentPage(1); }}
+                        itemLabel="falha"
+                    />
+                    </div>
                     )}
                 </div>
 
                 {/* Estatísticas Inline - Substituindo Gráficos */}
-                <div className="grid grid-cols-2 gap-6 shrink-0">
+                <div className="ui-card overflow-hidden p-0 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setDistOpen(o => !o)}
+                        className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-white/5 transition-colors"
+                    >
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">{t('bugs_page.distribution_section') || 'Distribuição'}</span>
+                        <ChevronDown size={16} className={`text-[var(--text-secondary)] transition-transform duration-200 ${distOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {distOpen && (
+                    <div className="border-t border-[var(--card-border)] p-4 grid grid-cols-2 gap-6">
                     <div className="ui-table-shell">
                         <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--card-border)]">
                             <PieChartIcon size={14} className="text-[var(--text-secondary)]" />
@@ -576,6 +793,8 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                             )}
                         </div>
                     </div>
+                    </div>
+                    )}
                 </div>
             </div>
 
@@ -605,6 +824,15 @@ export default function Bugs({ mode = 'bugs' }: BugsProps) {
                 confirmLabel="Excluir"
                 onConfirm={doDeleteBug}
                 onCancel={() => setConfirmDeleteBugId(null)}
+            />
+
+            <ConfirmDialog
+                isOpen={confirmBulkDeleteBugs}
+                title={t('bugs_page.bulk_delete_title')}
+                message={t('bugs_page.bulk_delete_confirm', { count: selectedBugIds.size })}
+                confirmLabel={t('bugs_page.bulk_delete_label')}
+                onConfirm={doBulkDeleteBugs}
+                onCancel={() => setConfirmBulkDeleteBugs(false)}
             />
         </div>
     );

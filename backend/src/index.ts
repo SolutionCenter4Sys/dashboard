@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import adminRoutes from './routes/admin';
 import emailRoutes from './routes/email';
 import businessRoutes from './routes/business';
+import integrationRoutes from './routes/integrations';
 
 dotenv.config();
 
@@ -25,6 +26,7 @@ app.get('/health', (_req, res) => {
 app.use('/api/admin', adminRoutes);
 app.use('/api/email', emailRoutes);
 app.use('/api/business', businessRoutes);
+app.use('/api/integrations', integrationRoutes);
 
 app.listen(PORT, () => {
   console.log(`🚀 Dashboard QA Backend rodando na porta ${PORT}`);

@@ -41,7 +41,7 @@ interface DataContextType {
     dailyPlans: DailyPlan[];
     bugs: Bug[];
 
-    addSuite: (suite: Omit<TestSuite, 'id'>) => Promise<TestSuite | null>;
+    addSuite: (suite: Omit<TestSuite, 'id'>, silent?: boolean) => Promise<TestSuite>;
     updateSuite: (suite: TestSuite) => Promise<void>;
     deleteSuite: (id: string) => Promise<void>;
     saveDailyPlans: (plans: DailyPlan[]) => Promise<void>;
@@ -304,22 +304,31 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
         });
     };
 
-    const addSuite = async (suite: Omit<TestSuite, 'id'>) => {
-        if (!hasSupabase()) return null;
+    const addSuite = async (suite: Omit<TestSuite, 'id'>, silent = false) => {
+        if (!hasSupabase()) throw new Error('Supabase não configurado.');
         try {
-            const { data, error } = await supabase.from('suites_testes').insert([suite]).select();
-            if (error) throw error;
-            if (data) {
+            // Filtra campos undefined para não enviar colunas inexistentes ao banco
+            const payload = Object.fromEntries(
+                Object.entries(suite).filter(([, v]) => v !== undefined)
+            ) as Omit<TestSuite, 'id'>;
+
+            const { data, error } = await supabase.from('suites_testes').insert([payload]).select();
+            if (error) {
+                // PostgrestError não é instanceof Error — empacota para preservar a mensagem
+                throw new Error(error.message || `Código ${error.code}: ${error.details ?? 'Erro no banco de dados'}`);
+            }
+            if (data && data.length > 0) {
                 const newSuite = data[0];
                 setSuites(prev => [...prev, newSuite]);
-                showToast(i18n.t('data_context.suite_created'));
-                return newSuite;
+                if (!silent) showToast(i18n.t('data_context.suite_created'));
+                return newSuite as TestSuite;
             }
+            throw new Error('O banco não retornou dados após o insert. Verifique as políticas RLS da tabela suites_testes.');
         } catch (err) {
-            console.error(err);
-            showToast(i18n.t('data_context.error_creating_suite'), 'error');
+            console.error('[addSuite] erro:', err);
+            if (!silent) showToast(i18n.t('data_context.error_creating_suite'), 'error');
+            throw err;
         }
-        return null;
     };
 
     const updateSuite = async (suite: TestSuite) => {

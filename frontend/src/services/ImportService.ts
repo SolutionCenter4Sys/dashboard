@@ -1,4 +1,4 @@
-import type { Bug, BugSeverity, BugPriority, BugStatus } from '../types';
+import type { Bug, BugSeverity, BugPriority, BugStatus, TestSuite } from '../types';
 
 export class ImportService {
     static async parseSpreadsheet(file: File): Promise<Record<string, string>[]> {
@@ -100,6 +100,113 @@ export class ImportService {
         if (v.includes('alt') || v.includes('high') || v === 'h' || v.includes('p0') || v.includes('p1')) return 'Alta';
         if (v.includes('baix') || v.includes('low') || v === 'l' || v.includes('p3')) return 'Baixa';
         return 'Média';
+    }
+
+    // ── Suítes de Planejamento ─────────────────────────────────────────────────
+
+    /**
+     * Converte linhas de planilha em objetos parciais de TestSuite.
+     * Aceita cabeçalhos em português ou inglês, com ou sem acento.
+     */
+    static mapToSuites(
+        rows: Record<string, string>[],
+        projectId: string,
+    ): Omit<TestSuite, 'id' | 'created_at'>[] {
+        return rows
+            .filter(row => {
+                const keys = Object.keys(row);
+                // descarta linhas completamente vazias
+                return keys.some(k => row[k]?.trim());
+            })
+            .map(row => {
+                const find = (...matches: string[]) => {
+                    for (const m of matches) {
+                        const k = Object.keys(row).find(
+                            k => k.toLowerCase().replace(/[^a-z0-9]/g, '').includes(
+                                m.toLowerCase().replace(/[^a-z0-9]/g, '')
+                            )
+                        );
+                        if (k && row[k]?.trim()) return row[k].trim();
+                    }
+                    return '';
+                };
+
+                const nome = find('titulo', 'title', 'nome', 'suite', 'suíte', 'suítes');
+                const frente = find('frente', 'responsavel', 'time', 'team', 'squad');
+                const cenario = find('cenario', 'contexto', 'context', 'descri');
+                const rawInicio = find('inicio', 'start', 'data ini', 'datainicio');
+                const rawFim = find('fim', 'end', 'data fim', 'datafim', 'termino');
+                const totalRaw = find('total', 'cts', 'cenarios', 'quantidade', 'qtd');
+                const replanRaw = find('planejamento', 'versao', 'replan', 'version');
+
+                const parseDate = (raw: string): string => {
+                    if (!raw) return new Date().toISOString().split('T')[0];
+                    // DD/MM/YYYY
+                    const dmyMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+                    if (dmyMatch) {
+                        const [, d, m, y] = dmyMatch;
+                        const year = y.length === 2 ? `20${y}` : y;
+                        return `${year}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+                    }
+                    // YYYY-MM-DD already
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+                    // try native parse
+                    const d = new Date(raw);
+                    if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+                    return new Date().toISOString().split('T')[0];
+                };
+
+                const totalCTs = Math.max(0, parseInt(totalRaw) || 0);
+                const versao = Math.max(0, parseInt(replanRaw) || 0);
+
+                return {
+                    projeto_id: projectId,
+                    nome: nome || 'Suíte importada',
+                    frente_responsavel: frente || null,
+                    cenario: cenario || null,
+                    data_inicio: parseDate(rawInicio),
+                    data_fim: parseDate(rawFim),
+                    total_cts: totalCTs,
+                    total_cenarios: totalCTs,
+                    versao_planejamento: versao,
+                    status: 'Planejamento',
+                    status_publicacao: 'draft',
+                } as Omit<TestSuite, 'id' | 'created_at'>;
+            });
+    }
+
+    /**
+     * Gera o conteúdo CSV do modelo de importação e dispara o download.
+     */
+    static downloadSuiteTemplate(): void {
+        const headers = [
+            'Título da Suíte',
+            'Frente Responsável',
+            'Cenário / Contexto',
+            'Data Início',
+            'Data Fim',
+            'Total de CTs',
+            'Planejamento',
+        ];
+
+        const examples = [
+            ['Login Mobile', 'Frontend', 'Fluxo de login e autenticação do usuário', '01/04/2026', '10/04/2026', '40', '0'],
+            ['Checkout API', 'Backend', 'Fluxo completo de pagamentos e checkout', '05/04/2026', '20/04/2026', '60', '0'],
+            ['Perfil do Usuário', 'Mobile', 'Edição de dados cadastrais e preferências', '08/04/2026', '15/04/2026', '25', '0'],
+        ];
+
+        const rows = [headers, ...examples]
+            .map(row => row.map(cell => `"${cell}"`).join(';'))
+            .join('\r\n');
+
+        const bom = '\uFEFF'; // BOM para Excel reconhecer UTF-8
+        const blob = new Blob([bom + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'modelo_importacao_suites.csv';
+        link.click();
+        URL.revokeObjectURL(url);
     }
 
     private static normalizeStatus(val: string): BugStatus {

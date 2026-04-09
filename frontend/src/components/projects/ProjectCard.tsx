@@ -4,6 +4,7 @@ import { Bell, Building2, Calendar, Edit2, Folder, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import type { Project } from '../../types';
+import { getPhaseConfig } from '../../utils/projectPhases';
 
 interface ProjectNotificationItem {
     id: string;
@@ -70,11 +71,10 @@ export function ProjectCard({
                     <span
                         className={clsx(
                             'px-2.5 py-0.5 rounded-full text-[10px] font-bold border tracking-wide',
-                            project.fase === 'Execução'
-                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
-                                : project.fase === 'Planejamento'
-                                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-400'
-                                    : 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-400'
+                            getPhaseConfig(project.fase).bg,
+                            getPhaseConfig(project.fase).border,
+                            getPhaseConfig(project.fase).text,
+                            getPhaseConfig(project.fase).textDark,
                         )}
                     >
                         {project.fase}

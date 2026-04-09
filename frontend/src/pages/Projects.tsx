@@ -20,7 +20,6 @@ export default function Projects() {
         addProject, updateProject, deleteProject,
         setActiveProjectId,
         selectedClientIds,
-        selectedProjectIds,
         statusFilter,
         dateRange
     } = useData();
@@ -38,8 +37,9 @@ export default function Projects() {
     const canDeleteProject = profile?.role === 'Admin' && profile?.email === MASTER_ADMIN_EMAIL;
 
     const filteredProjects = projects.filter((p) => {
+        // Na aba Projetos mostramos TODOS os projetos do usuário;
+        // selectedProjectIds é um filtro comparativo do Dashboard e não se aplica aqui.
         const matchesClient = selectedClientIds.length === 0 || selectedClientIds.includes(p.cliente_id);
-        const matchesProject = selectedProjectIds.length === 0 || selectedProjectIds.includes(p.id);
 
         const statusMap: Record<string, string> = {
             planning: 'Planejamento',
@@ -56,7 +56,7 @@ export default function Projects() {
             || p.nome_projeto.toLowerCase().includes(searchTerm.toLowerCase())
             || (clients.find((c) => c.id === p.cliente_id)?.nome || '').toLowerCase().includes(searchTerm.toLowerCase());
 
-        return matchesClient && matchesProject && matchesStatus && matchesDate && matchesSearch;
+        return matchesClient && matchesStatus && matchesDate && matchesSearch;
     });
 
     const unreadByProject = useMemo(() => {
