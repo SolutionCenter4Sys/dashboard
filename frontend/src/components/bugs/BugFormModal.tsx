@@ -7,6 +7,7 @@ import { useNotifications } from '../../contexts/NotificationContext';
 import { toast } from 'sonner';
 import type { Bug, BugSeverity, BugPriority, BugStatus, TestSuite } from '../../types';
 import { getBugFlowMeta, upsertBugFlowMeta } from '../../utils/qaInputs';
+import { generateUUID } from '../../utils/generateUUID';
 
 const FRONT_OPTIONS = [
     'Desenvolvimento',
@@ -107,7 +108,7 @@ export function BugFormModal({
                             const categoria = formData.get('categoria') as string;
                             const canMarkComplete = Boolean(descricao && categoria);
                             const issueKeyRaw = (formData.get('issue_key') as string | null)?.trim();
-                            const generatedIssueKey = `BUG-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+                            const generatedIssueKey = `BUG-${generateUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 
                             const bugData: Omit<Bug, 'id' | 'created_at'> = {
                                 projeto_id: activeProjectId!,

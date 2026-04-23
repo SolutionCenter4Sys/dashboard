@@ -26,6 +26,7 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { QuickBugModal } from '../components/execution/QuickBugModal';
 import { PopupInputField } from '../components/ui/PopupInputField';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { generateUUID } from '../utils/generateUUID';
 
 interface ExecutionProps {
     onOpenBugsTab?: () => void;
@@ -173,7 +174,7 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
         } else {
             // Create new plan
             setPlan({
-                id: crypto.randomUUID(),
+                id: generateUUID(),
                 suite_id: selectedSuiteId,
                 data: activeDate,
                 planejado: 0, // Will be populated when Management saves the plan

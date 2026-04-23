@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../supabase';
+import { generateUUID } from '../utils/generateUUID';
 
 export type NotificationType = 'BUG' | 'ATRASO' | 'SISTEMA';
 export type NotificationSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
@@ -134,10 +135,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }, [isPersistentStoreAvailable, loadFromPersistentStore]);
 
     const addNotification = useCallback(async (input: AddNotificationInput): Promise<GlobalNotification | null> => {
-        const dedupeKey = input.dedupeKey || `${input.type}:${input.projectId}:${crypto.randomUUID()}`;
+        const dedupeKey = input.dedupeKey || `${input.type}:${input.projectId}:${generateUUID()}`;
         const now = new Date().toISOString();
         const nextNotification: GlobalNotification = {
-            id: crypto.randomUUID(),
+            id: generateUUID(),
             dedupeKey,
             projectId: input.projectId,
             bugId: input.bugId ?? null,

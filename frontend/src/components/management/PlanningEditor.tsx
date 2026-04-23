@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import type { TestSuite, DailyPlan } from '../../types';
 import { redistributeCTs } from '../../utils/redistributeCTs';
 import { isBrazilHoliday, getHolidayName } from '../../utils/brazilHolidays';
+import { generateUUID } from '../../utils/generateUUID';
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ function emptyFormData(): SuiteFormData {
 
 function newItem(): SuiteItem {
     const fd = emptyFormData();
-    return { id: crypto.randomUUID(), formData: fd, distribution: [], showDistribution: false };
+    return { id: generateUUID(), formData: fd, distribution: [], showDistribution: false };
 }
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -133,7 +134,7 @@ export function PlanningEditor({
     useEffect(() => {
         if (!importKey || !importedSuites || importedSuites.length === 0) return;
         const loaded: SuiteItem[] = importedSuites.map(suite => ({
-            id: crypto.randomUUID(),
+            id: generateUUID(),
             formData: {
                 nome: suite.nome,
                 frente_responsavel: suite.frente_responsavel ?? '',

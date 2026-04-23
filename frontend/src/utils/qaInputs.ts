@@ -1,3 +1,5 @@
+import { generateUUID } from './generateUUID';
+
 export type DowntimeReason = 'Ambiente' | 'Acesso' | 'Infra' | 'Dados' | 'Outro';
 
 export interface DowntimeEntry {
@@ -59,7 +61,7 @@ export function addDowntimeEntry(
   const entries = getDowntimeEntries();
   const entry: DowntimeEntry = {
     ...payload,
-    id: crypto.randomUUID(),
+    id: generateUUID(),
     createdAt: new Date().toISOString(),
   };
   writeJson(DOWNTIME_KEY, [entry, ...entries]);

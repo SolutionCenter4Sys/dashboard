@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useData } from '../../contexts/DataContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { toast } from 'sonner';
+import { generateUUID } from '../../utils/generateUUID';
 
 interface QuickBugModalProps {
     isOpen: boolean;
@@ -49,7 +50,7 @@ export function QuickBugModal({
             toast.error(t('execution_page.enter_bug_title'));
             return;
         }
-        setBugsList(prev => [...prev, { id: crypto.randomUUID(), titulo: quickBugTitulo.trim(), severidade: quickBugSeveridade }]);
+        setBugsList(prev => [...prev, { id: generateUUID(), titulo: quickBugTitulo.trim(), severidade: quickBugSeveridade }]);
         setQuickBugTitulo('');
         setTimeout(() => titleInputRef.current?.focus(), 100);
     };
@@ -73,7 +74,7 @@ export function QuickBugModal({
             const bugsToInsert = bugsList.map((bug) => ({
                 projeto_id: activeProjectId,
                 suite_id: targetSuiteId,
-                issue_key: `BUG-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+                issue_key: `BUG-${generateUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
                 titulo: bug.titulo,
                 severidade: bug.severidade,
                 prioridade: 'Média' as const,
