@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import {
     apiCreateUser,
     apiUpdateUser,
 } from '../services/api';
-import { UserPlus, CheckCircle2, Plus, Pencil, Trash2, ChevronDown } from 'lucide-react';
+import { Mail, CheckCircle2, Plus, Pencil, Trash2, ChevronDown } from 'lucide-react';
 import { CredentialsModal } from '../components/administration/CredentialsModal';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
