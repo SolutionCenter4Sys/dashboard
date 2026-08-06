@@ -13,6 +13,8 @@ export type Project = {
   data_fim: string; // ISO Date
   uat_aprovado: boolean;
   qtd_replanejamento: number;
+  /** Instantâneo oficial do status perante o cliente (ISO datetime). */
+  data_hora_corte?: string | null;
 };
 
 export type TestSuite = {
@@ -22,13 +24,15 @@ export type TestSuite = {
   total_cts: number;
   data_inicio: string; // ISO Date
   data_fim: string; // ISO Date
-  status: 'Planejamento' | 'Não Iniciado' | 'Em Progresso' | 'Concluído' | string;
+  status: 'Planejamento' | 'Não Iniciado' | 'Em Progresso' | 'Concluído' | 'Cancelado' | string;
   status_publicacao?: 'draft' | 'published';
   publicado_em?: string | null;
   versao_planejamento?: number;
   frente_responsavel?: string | null;
   cenario?: string | null;
   total_cenarios?: number | null;
+  /** false = suíte cadastrada mas fora dos totais oficiais da Home. Default true. */
+  entra_nos_totais?: boolean;
 };
 
 export type DailyPlan = {

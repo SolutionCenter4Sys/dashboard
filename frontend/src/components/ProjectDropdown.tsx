@@ -134,12 +134,6 @@ export function ProjectDropdown() {
                 : t('project_dropdown.selected_projects_count', { count: selectedProjects.length })
         : (activeClient?.nome || t('project_dropdown.active_project'));
 
-    const buttonTitle = isDashboardMode
-        ? selectedProjects.length === 1
-            ? (clients.find(c => c.id === selectedProjects[0].cliente_id)?.nome || t('project_dropdown.project_selection'))
-            : t('project_dropdown.project_selection')
-        : (activeProject?.nome_projeto || t('project_dropdown.select_project'));
-
     return (
         <div className="relative" ref={dropdownRef}>
             {/* Trigger Button */}

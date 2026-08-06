@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { useEffect, useMemo, useState } from 'react';
 import {
     ResponsiveContainer,
     Line,
@@ -13,13 +12,11 @@ import {
     Area,
     Tooltip,
 } from 'recharts';
-import { Download, Edit3, Save, ChevronDown } from 'lucide-react';
+import { Download, Edit3, ChevronDown } from 'lucide-react';
 import { PaginationBar } from '../components/ui/PaginationBar';
 import { useData } from '../contexts/DataContext';
 import { exportToPDF } from '../services/ExportService';
-import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationContext';
-import { MarkdownToolbar } from '../components/ui/MarkdownToolbar';
 import { useTranslation } from 'react-i18next';
 import { StatusBadge } from '../components/dashboard/StatusBadge';
 import { ExecutiveKpiCard } from '../components/dashboard/ExecutiveKpiCard';
@@ -28,22 +25,24 @@ import { HealthExecutiveCard } from '../components/dashboard/HealthExecutiveCard
 import { ChartCard } from '../components/dashboard/ChartCard';
 import { PieWithLegend } from '../components/dashboard/PieWithLegend';
 import { DailyStatusBoard } from '../components/dashboard/DailyStatusBoard';
+import { FrontStatusSection } from '../components/dashboard/FrontStatusSection';
+import { ImportantPointsPanel } from '../components/dashboard/ImportantPointsPanel';
 import { getSuiteOwnershipMap } from '../utils/qaInputs';
+import { supabase } from '../supabase';
 import {
     SEVERITY_COLORS,
     EXEC_STATUS_COLORS,
     calculateKpiBase,
     resolveStatus,
+    resolveFarolOficial,
+    resolveStatusGeral,
+    generateImportantPoints,
+    suiteEntraNosTotais,
     groupBugsPie,
 } from '../components/dashboard/dashboardUtils';
 import type { StatusCode, StatusMeta } from '../components/dashboard/types';
+import type { ResumoFrente } from '../components/dashboard/dashboardUtils';
 
-type ImportantPointsPayload = Record<
-    string,
-    { text: string; updatedAt: string; updatedBy: string }
->;
-
-const IMPORTANT_POINTS_KEY = 'qa_nexus_important_points_v1';
 const KPI_LAYOUT_KEY = 'qa_nexus_kpi_layout_v1';
 const EXECUTED_HISTORY_KEY = 'qa_executed_today_history_v1';
 const STATUS_OVERRIDE_KEY = 'qa_nexus_status_override_v1';
@@ -134,17 +133,18 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
         clients,
         bugs,
         viewMode,
+        updateProject,
     } = useData();
-    const { user } = useAuth();
     const { addNotification } = useNotifications();
 
-    const [isEditingPoints, setIsEditingPoints] = useState(false);
-    const [isEditingKpis, setIsEditingKpis] = useState(false);
     const [isEditingStatus, setIsEditingStatus] = useState(false);
-    const [importantPoints, setImportantPoints] = useState('');
-    const [importantMeta, setImportantMeta] = useState<{ updatedAt: string; updatedBy: string } | null>(null);
     const [suitePage, setSuitePage] = useState(1);
     const [suitePageSize, setSuitePageSize] = useState(5);
+    const [capacitySnapshot, setCapacitySnapshot] = useState<{
+        overloadedDays: number;
+        capacidadeDia: number;
+        peak: number;
+    } | null>(null);
     const [statusOverride, setStatusOverride] = useState<StatusCode | null>(() => {
         try {
             const raw = localStorage.getItem(STATUS_OVERRIDE_KEY);
@@ -154,7 +154,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             return null;
         }
     });
-    const pointsRef = useRef<HTMLTextAreaElement>(null);
     const suiteOwnershipMap = useMemo(() => getSuiteOwnershipMap(), []);
     // Seções colapsáveis
     const [kpiOpen, setKpiOpen] = useState(true);
@@ -162,7 +161,7 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     const [chartsOpen, setChartsOpen] = useState(true);
     const [dailyStatusOpen, setDailyStatusOpen] = useState(true);
 
-    const [kpiOrder, setKpiOrder] = useState<KpiKey[]>(() => {
+    const [kpiOrder] = useState<KpiKey[]>(() => {
         try {
             const raw = localStorage.getItem(KPI_LAYOUT_KEY);
             if (!raw) return normalizeKpiOrder(undefined);
@@ -173,11 +172,13 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
         }
     });
     const statusByCode = useMemo<Record<StatusCode, StatusMeta>>(() => ({
-        concluido: { code: 'concluido', icon: 'happy', label: t('dashboard_page.status_concluded'), tone: 'emerald' },
-        impedido: { code: 'impedido', icon: 'sad', label: t('dashboard_page.status_blocked'), tone: 'red' },
-        critico: { code: 'critico', icon: 'sad', label: t('dashboard_page.status_critical'), tone: 'red' },
-        risco: { code: 'risco', icon: 'serious', label: t('dashboard_page.status_at_risk'), tone: 'yellow' },
+        nao_iniciado: { code: 'nao_iniciado', icon: 'serious', label: t('dashboard_page.status_not_started_farol'), tone: 'slate' },
         prazo: { code: 'prazo', icon: 'happy', label: t('dashboard_page.status_on_track'), tone: 'green' },
+        risco: { code: 'risco', icon: 'serious', label: t('dashboard_page.status_at_risk'), tone: 'yellow' },
+        critico: { code: 'critico', icon: 'sad', label: t('dashboard_page.status_compromised'), tone: 'red' },
+        concluido: { code: 'concluido', icon: 'happy', label: t('dashboard_page.status_concluded'), tone: 'emerald' },
+        cancelado: { code: 'cancelado', icon: 'serious', label: t('dashboard_page.status_canceled_farol'), tone: 'slate' },
+        impedido: { code: 'impedido', icon: 'sad', label: t('dashboard_page.status_blocked'), tone: 'red' },
     }), [t]);
     const execStatusLabels = useMemo<Record<string, string>>(() => ({
         Passado: t('dashboard_page.exec_status_passed'),
@@ -278,8 +279,14 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     const filteredSuites = useMemo(
         () => suites.filter((s) => {
             const matchesProject = filteredProjects.some((p) => p.id === s.projeto_id);
-            return matchesProject;
+            return matchesProject && suiteEntraNosTotais(s);
         }),
+        [suites, filteredProjects]
+    );
+
+    /** Suítes do projeto (inclui as que não entram nos totais) — usadas só em listagens auxiliares. */
+    const projectSuitesAll = useMemo(
+        () => suites.filter((s) => filteredProjects.some((p) => p.id === s.projeto_id)),
         [suites, filteredProjects]
     );
 
@@ -311,49 +318,46 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     }, [filteredSuites.length, focusedProject?.id]);
 
     useEffect(() => {
-        if (!focusedProject) {
-            setImportantPoints('');
-            setImportantMeta(null);
-            return;
-        }
-        const raw = localStorage.getItem(IMPORTANT_POINTS_KEY);
-        let parsed: ImportantPointsPayload = {};
-        try {
-            parsed = raw ? (JSON.parse(raw) as ImportantPointsPayload) : {};
-        } catch {
-            parsed = {};
-        }
-
-        const current = parsed[focusedProject.id];
-        if (current) {
-            setImportantPoints(current.text);
-            setImportantMeta({ updatedAt: current.updatedAt, updatedBy: current.updatedBy });
-        } else {
-            setImportantPoints(t('dashboard_page.important_points_default'));
-            setImportantMeta(null);
-        }
-        setIsEditingPoints(false);
-    }, [focusedProject?.id, t]);
-
-    const saveImportantPoints = () => {
-        if (!focusedProject) return;
-        const raw = localStorage.getItem(IMPORTANT_POINTS_KEY);
-        let parsed: ImportantPointsPayload = {};
-        try {
-            parsed = raw ? (JSON.parse(raw) as ImportantPointsPayload) : {};
-        } catch {
-            parsed = {};
-        }
-        const payload = {
-            text: importantPoints,
-            updatedAt: new Date().toISOString(),
-            updatedBy: user?.email || t('dashboard_page.qa_user_fallback'),
+        let cancelled = false;
+        const loadCapacity = async () => {
+            if (!focusedProject?.id) {
+                setCapacitySnapshot(null);
+                return;
+            }
+            try {
+                const { data: cfg } = await supabase
+                    .from('configuracao_time')
+                    .select('capacidade_dia, processar_capacidade')
+                    .eq('projeto_id', focusedProject.id)
+                    .maybeSingle();
+                const capacidadeDia = Number(cfg?.capacidade_dia || 0);
+                const processar = Number(cfg?.processar_capacidade ?? 1);
+                if (processar !== 1 || capacidadeDia <= 0) {
+                    if (!cancelled) setCapacitySnapshot(null);
+                    return;
+                }
+                const byDay = new Map<string, number>();
+                filteredDailyPlans.forEach((p) => {
+                    byDay.set(p.data, (byDay.get(p.data) || 0) + (p.planejado || 0));
+                });
+                let overloadedDays = 0;
+                let peak = 0;
+                byDay.forEach((total) => {
+                    peak = Math.max(peak, total);
+                    if (total > capacidadeDia) overloadedDays += 1;
+                });
+                if (!cancelled) {
+                    setCapacitySnapshot(
+                        overloadedDays > 0 ? { overloadedDays, capacidadeDia, peak } : null
+                    );
+                }
+            } catch {
+                if (!cancelled) setCapacitySnapshot(null);
+            }
         };
-        parsed[focusedProject.id] = payload;
-        localStorage.setItem(IMPORTANT_POINTS_KEY, JSON.stringify(parsed));
-        setImportantMeta({ updatedAt: payload.updatedAt, updatedBy: payload.updatedBy });
-        setIsEditingPoints(false);
-    };
+        void loadCapacity();
+        return () => { cancelled = true; };
+    }, [focusedProject?.id, filteredDailyPlans]);
 
     const metrics = useMemo(() => {
         const totalCTs = filteredSuites.reduce((acc, s) => acc + (s.total_cts || 0), 0);
@@ -377,10 +381,17 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             ctsPassed: totalPassed,
             ctsFailed: totalFailed,
             ctsBlocked: totalBlocked,
+            ctsNa: totalNa,
         });
-        const totalFinished = totalPassed + totalNa + totalCanceled;
-        const realPercentGlobal = totalCTs > 0 ? (totalFinished / totalCTs) * 100 : 0;
-        const bugsDevPercent = totalCTs > 0 ? (totalBugs / totalCTs) * 100 : 0;
+        // FINALIZADO oficial: Passado + N/A (cancelado fora)
+        const totalFinished = calc.finalizado;
+        const bugsDevCount = filteredBugs.filter((b) => {
+            const frente = String(b.frente || '').toLowerCase();
+            const resp = String(b.responsavel || '').toLowerCase();
+            return frente.includes('desenvolvimento') || frente.includes('dev')
+                || resp.includes('desenvolvimento') || resp === 'dev';
+        }).length;
+        const bugsDevPercent = totalBugs > 0 ? (bugsDevCount / totalBugs) * 100 : 0;
         const impactingBugs = criticalBugs + highBugs;
         const impactPercent = totalBugs > 0 ? (impactingBugs / totalBugs) * 100 : 0;
         const replan = filteredProjects.reduce((acc, p) => acc + (p.qtd_replanejamento || 0), 0);
@@ -405,12 +416,13 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             bugsDevPercent,
             impactPercent,
             planPercent: calc.planPercent,
-            realPercent: realPercentGlobal,
-            gapPercent: calc.planPercent - realPercentGlobal,
-            gapCount: Math.max(totalPlanned - totalFinished, 0),
+            realPercent: calc.realPercent,
+            gapPercent: calc.gapPercent,
+            gapCount: calc.gapCount,
             replan,
+            suitesForaTotais: projectSuitesAll.length - filteredSuites.length,
         };
-    }, [filteredSuites, filteredDailyPlans, filteredBugs, filteredProjects, t]);
+    }, [filteredSuites, filteredDailyPlans, filteredBugs, filteredProjects, projectSuitesAll.length]);
 
     const title = filteredProjects.length === 1
         ? `${clients.find((c) => c.id === filteredProjects[0].cliente_id)?.nome || ''} - ${filteredProjects[0].nome_projeto}`
@@ -419,19 +431,6 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     useEffect(() => {
         localStorage.setItem(KPI_LAYOUT_KEY, JSON.stringify(kpiOrder));
     }, [kpiOrder]);
-
-    const moveKpi = (fromIndex: number, direction: -1 | 1) => {
-        if (fromIndex < KPI_PRIORITY_KEYS.length) return;
-        const toIndex = fromIndex + direction;
-        if (toIndex < KPI_PRIORITY_KEYS.length || toIndex >= kpiOrder.length) return;
-        setKpiOrder((prev) => {
-            const next = [...prev];
-            const temp = next[fromIndex];
-            next[fromIndex] = next[toIndex];
-            next[toIndex] = temp;
-            return next;
-        });
-    };
 
     const topKpiMap = useMemo(() => ({
         total_cts: {
@@ -692,18 +691,19 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                 ctsPassed: passed,
                 ctsFailed: failed,
                 ctsBlocked: blocked,
+                ctsNa: na,
             });
-            const hasSuiteCriticalBugs = filteredBugs.some((b) => b.suite_id === suite.id && isCriticalBug(b));
+            const isCanceled = String(suite.status || '').toLowerCase().includes('cancel');
             const microStatus = resolveStatus({
+                planPercent: calc.planPercent,
                 realPercent: calc.realPercent,
-                healthScore: calc.healthScore,
-                hasCriticalBugs: hasSuiteCriticalBugs,
+                isCanceled,
             }, statusByCode);
 
             return {
                 suite,
                 planned,
-                executed: passed + na + canceled,
+                executed: calc.finalizado,
                 passed,
                 failed,
                 blocked,
@@ -724,30 +724,111 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
     }, [filteredSuites, filteredDailyPlans, filteredBugs, statusByCode]);
 
     const macroStatus = useMemo<StatusMeta>(() => {
-        const totalWeight = suiteRows.reduce((acc, row) => acc + Math.max(1, row.suite.total_cts || 0), 0);
-        if (totalWeight === 0) return statusByCode.prazo;
-
-        const weightedHealth = suiteRows.reduce(
-            (acc, row) => acc + row.healthScore * Math.max(1, row.suite.total_cts || 0),
-            0
-        ) / totalWeight;
-        const weightedReal = suiteRows.reduce(
-            (acc, row) => acc + row.realPercent * Math.max(1, row.suite.total_cts || 0),
-            0
-        ) / totalWeight;
-
-        const totalCriticalBugs = filteredBugs.filter((bug) => isCriticalBug(bug)).length;
-
-        if (totalCriticalBugs > 0) return statusByCode.impedido;
-        if (weightedReal >= 100) return statusByCode.concluido;
-        if (weightedHealth < 70) return statusByCode.critico;
-        if (weightedHealth < 90) return statusByCode.risco;
-        return statusByCode.prazo;
-    }, [suiteRows, filteredBugs, statusByCode]);
+        if (filteredSuites.length === 0) return statusByCode.nao_iniciado;
+        const allCanceled = suiteRows.length > 0 && suiteRows.every((row) => row.status.code === 'cancelado');
+        const code = resolveFarolOficial({
+            planPercent: metrics.planPercent,
+            realPercent: metrics.realPercent,
+            isCanceled: allCanceled,
+        });
+        return statusByCode[code];
+    }, [filteredSuites.length, suiteRows, metrics.planPercent, metrics.realPercent, statusByCode]);
 
     const effectiveStatus = useMemo<StatusMeta>(
         () => (statusOverride ? statusByCode[statusOverride] : macroStatus),
         [statusOverride, statusByCode, macroStatus]
+    );
+
+    const statusGeral = useMemo(
+        () => resolveStatusGeral({
+            farol: effectiveStatus.code,
+            taxaDefeitosPercent: metrics.impactPercent,
+            qtdReplanejamentos: metrics.replan,
+        }),
+        [effectiveStatus.code, metrics.impactPercent, metrics.replan]
+    );
+
+    const resumosFrente = useMemo<ResumoFrente[]>(() => {
+        const byFront = new Map<string, typeof filteredSuites>();
+        filteredSuites.forEach((suite) => {
+            const key = (suite.frente_responsavel || '').trim() || 'Sem frente';
+            const list = byFront.get(key) || [];
+            list.push(suite);
+            byFront.set(key, list);
+        });
+
+        return Array.from(byFront.entries()).map(([frente, frontSuites]) => {
+            const suiteIds = new Set(frontSuites.map((s) => s.id));
+            const plans = filteredDailyPlans.filter((p) => suiteIds.has(p.suite_id));
+            const totalCTs = frontSuites.reduce((acc, s) => acc + (s.total_cts || 0), 0);
+            const planned = plans.reduce((acc, p) => acc + (p.planejado || 0), 0);
+            const passed = plans.reduce((acc, p) => acc + (p.passado || 0), 0);
+            const na = plans.reduce((acc, p) => acc + (p.na || 0), 0);
+            const calc = calculateKpiBase({
+                totalCTs,
+                ctsPlanned: planned,
+                ctsPassed: passed,
+                ctsFailed: plans.reduce((acc, p) => acc + (p.falha || 0), 0),
+                ctsBlocked: plans.reduce((acc, p) => acc + (p.bloqueado || 0), 0),
+                ctsNa: na,
+            });
+            const frontBugs = filteredBugs.filter((b) => {
+                if (b.suite_id && suiteIds.has(b.suite_id)) return true;
+                const bf = String(b.frente || '').trim().toLowerCase();
+                return bf.length > 0 && bf === frente.toLowerCase();
+            });
+            const bugsDev = frontBugs.filter((b) => {
+                const f = String(b.frente || '').toLowerCase();
+                return f.includes('desenvolvimento') || f.includes('dev');
+            }).length;
+            const percentBugsDev = frontBugs.length > 0 ? (bugsDev / frontBugs.length) * 100 : 0;
+            const farol = resolveFarolOficial({
+                planPercent: calc.planPercent,
+                realPercent: calc.realPercent,
+                isCanceled: frontSuites.every((s) => String(s.status || '').toLowerCase().includes('cancel')),
+            });
+            return {
+                frente,
+                totalCTs,
+                planPercent: calc.planPercent,
+                realPercent: calc.realPercent,
+                gapPercent: calc.gapPercent,
+                gapCount: calc.gapCount,
+                finalizado: calc.finalizado,
+                planned,
+                percentBugsDev,
+                qtdSuites: frontSuites.length,
+                farol,
+            };
+        });
+    }, [filteredSuites, filteredDailyPlans, filteredBugs]);
+
+    const pontosImportantes = useMemo(
+        () => generateImportantPoints({
+            farolGlobal: effectiveStatus.code,
+            gapPercent: metrics.gapPercent,
+            gapCount: metrics.gapCount,
+            bugsDevPercent: metrics.bugsDevPercent,
+            impactPercent: metrics.impactPercent,
+            replan: metrics.replan,
+            resumosFrente,
+            capacity: capacitySnapshot,
+        }),
+        [
+            effectiveStatus.code,
+            metrics.gapPercent,
+            metrics.gapCount,
+            metrics.bugsDevPercent,
+            metrics.impactPercent,
+            metrics.replan,
+            resumosFrente,
+            capacitySnapshot,
+        ]
+    );
+
+    const frentesFiltro = useMemo(
+        () => resumosFrente.map((r) => r.frente).filter((f) => f !== 'Sem frente'),
+        [resumosFrente]
     );
 
     const saveStatusOverride = (code: StatusCode | null) => {
@@ -833,7 +914,39 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                     <div className="flex flex-wrap gap-x-3 gap-y-1 text-[var(--text-secondary)] text-xs mt-1">
                         <span>{t('dashboard_page.phase')} - {filteredProjects.length === 1 ? filteredProjects[0].fase : t('dashboard_page.multi_project')}</span>
                         <span>{t('dashboard_page.date')}: {new Date().toLocaleDateString(dateLocale)}</span>
+                        {metrics.suitesForaTotais > 0 ? (
+                            <span className="text-amber-400">
+                                {t('dashboard_page.suites_out_of_totals', { count: metrics.suitesForaTotais })}
+                            </span>
+                        ) : null}
                     </div>
+                    {filteredProjects.length === 1 && focusedProject ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <label className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase tracking-wide">
+                                {t('dashboard_page.cutoff_label')}
+                            </label>
+                            <input
+                                type="datetime-local"
+                                className="ui-input text-xs py-1.5 max-w-[220px]"
+                                value={
+                                    focusedProject.data_hora_corte
+                                        ? new Date(focusedProject.data_hora_corte).toISOString().slice(0, 16)
+                                        : ''
+                                }
+                                onChange={async (e) => {
+                                    const raw = e.target.value;
+                                    const iso = raw ? new Date(raw).toISOString() : null;
+                                    await updateProject({
+                                        ...focusedProject,
+                                        data_hora_corte: iso,
+                                    });
+                                }}
+                            />
+                            <span className="text-[10px] text-[var(--text-secondary)]">
+                                {t('dashboard_page.cutoff_hint')}
+                            </span>
+                        </div>
+                    ) : null}
                 </div>
                 <button
                     onClick={() => {
@@ -888,13 +1001,16 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                             icon={effectiveStatus.icon}
                             status={effectiveStatus.label}
                             tone={effectiveStatus.tone}
-                            subValue={`${metrics.healthScore.toFixed(1)}%`}
+                            subValue={`${metrics.planPercent.toFixed(1)}% / ${metrics.realPercent.toFixed(1)}%`}
                             className="h-full"
                         />
+                        <p className="absolute bottom-2 left-2 right-10 text-[9px] text-[var(--text-secondary)] leading-tight pointer-events-none">
+                            {t('dashboard_page.status_farol_hint')}
+                        </p>
                         <button
                             onClick={() => setIsEditingStatus((p) => !p)}
                             className="absolute top-2 right-2 p-1.5 rounded-lg bg-white/20 hover:bg-white/35 text-white hover:text-white transition-all border border-white/20"
-                            title="Alterar status manualmente"
+                            title={t('dashboard_page.status_override_title')}
                         >
                             <Edit3 size={12} />
                         </button>
@@ -908,14 +1024,16 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                                     style={{ background: 'var(--surface)', border: '1px solid var(--card-border)' }}
                                 >
                                     <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider px-2 pt-1 pb-2 border-b border-[var(--card-border)]">
-                                        Status do Projeto
+                                        {t('dashboard_page.status_override_title')}
                                     </p>
                                     {([
-                                        { code: 'prazo',    dot: 'bg-emerald-500' },
-                                        { code: 'risco',    dot: 'bg-yellow-400' },
-                                        { code: 'critico',  dot: 'bg-red-500' },
-                                        { code: 'impedido', dot: 'bg-red-700' },
-                                        { code: 'concluido',dot: 'bg-blue-500' },
+                                        { code: 'nao_iniciado', dot: 'bg-slate-400' },
+                                        { code: 'prazo',        dot: 'bg-emerald-500' },
+                                        { code: 'risco',        dot: 'bg-yellow-400' },
+                                        { code: 'critico',      dot: 'bg-red-500' },
+                                        { code: 'concluido',    dot: 'bg-blue-500' },
+                                        { code: 'cancelado',    dot: 'bg-slate-600' },
+                                        { code: 'impedido',     dot: 'bg-red-700' },
                                     ] as { code: StatusCode; dot: string }[]).map(({ code, dot }) => {
                                         const s = statusByCode[code];
                                         const isActive = effectiveStatus.code === code;
@@ -946,6 +1064,41 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                                 </div>
                             </>
                         )}
+                    </div>
+                    <div className="xl:col-span-2 min-h-[272px]">
+                        <div
+                            className={`h-full rounded-2xl border p-4 flex flex-col justify-between ${
+                                statusGeral.status === 'Verde'
+                                    ? 'border-emerald-500/40 bg-emerald-500/10'
+                                    : statusGeral.status === 'Amarelo'
+                                        ? 'border-amber-400/40 bg-amber-400/10'
+                                        : 'border-rose-500/40 bg-rose-500/10'
+                            }`}
+                        >
+                            <div>
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                                    {t('dashboard_page.status_geral')}
+                                </p>
+                                <p className="text-[9px] text-[var(--text-secondary)] mt-0.5 leading-tight">
+                                    {t('dashboard_page.status_geral_hint')}
+                                </p>
+                                <p className={`text-2xl font-black mt-2 ${
+                                    statusGeral.status === 'Verde'
+                                        ? 'text-emerald-400'
+                                        : statusGeral.status === 'Amarelo'
+                                            ? 'text-amber-300'
+                                            : 'text-rose-400'
+                                }`}>
+                                    {statusGeral.status}
+                                </p>
+                                <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
+                                    {statusGeral.legenda}
+                                </p>
+                            </div>
+                            <p className="text-[10px] text-[var(--text-secondary)]">
+                                Score {statusGeral.pontuacao} · prazo {statusGeral.pesoPrazo} · defeitos {statusGeral.pesoDefeitos} · replan {statusGeral.pesoReplan}
+                            </p>
+                        </div>
                     </div>
                     <DonutKpiCard
                         label={t('dashboard_page.chart_planned_vs_realized')}
@@ -1008,44 +1161,13 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
                         </div>
                     </div>
 
-                    {/* Pontos importantes alinhado com linhas 3 e 4 */}
+                    {/* Pontos importantes automáticos (RN-HOME-10) */}
                     <div className="xl:col-span-3 glass-panel rounded-2xl p-3 border border-white/10 flex flex-col">
-                        <div className="flex items-center justify-between mb-2">
-                            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('dashboard_page.important_points')}</h3>
-                            {focusedProject ? (
-                                <button
-                                    onClick={() => (isEditingPoints ? saveImportantPoints() : setIsEditingPoints(true))}
-                                    className="text-[11px] px-2.5 py-1 rounded-lg border border-white/10 hover:bg-white/5 text-[var(--text-primary)] transition-all flex items-center gap-1"
-                                >
-                                    {isEditingPoints ? <Save size={14} /> : <Edit3 size={14} />}
-                                    {isEditingPoints ? t('common.save') : t('common.edit')}
-                                </button>
-                            ) : null}
-                        </div>
-                        <p className="text-[10px] text-[var(--text-secondary)] mb-2">
-                            {t('dashboard_page.project')}: <strong className="text-[var(--text-primary)]">{focusedProject?.nome_projeto || 'N/A'}</strong>
-                            {importantMeta ? (
-                                <>
-                                    {' '}• {t('dashboard_page.last_edited_at')} {new Date(importantMeta.updatedAt).toLocaleString(dateLocale)} {t('dashboard_page.by')} {importantMeta.updatedBy}
-                                </>
-                            ) : null}
-                        </p>
-
-                        {isEditingPoints ? (
-                            <div className="bg-white/5 rounded-xl border border-white/10 overflow-hidden flex-1 min-h-0 flex flex-col">
-                                <MarkdownToolbar textareaRef={pointsRef} value={importantPoints} onChange={setImportantPoints} />
-                                <textarea
-                                    ref={pointsRef}
-                                    value={importantPoints}
-                                    onChange={(e) => setImportantPoints(e.target.value)}
-                                    className="w-full flex-1 min-h-[180px] p-3 bg-transparent text-xs text-[var(--text-primary)] resize-none focus:outline-none leading-relaxed"
-                                />
-                            </div>
-                        ) : (
-                            <div className="bg-white/5 rounded-xl border border-white/5 p-3 text-xs text-[var(--text-secondary)] prose prose-pink light:prose-slate max-w-none flex-1 min-h-[180px] overflow-auto custom-scrollbar">
-                                <ReactMarkdown>{importantPoints}</ReactMarkdown>
-                            </div>
-                        )}
+                        <ImportantPointsPanel
+                            pontos={pontosImportantes}
+                            frentes={frentesFiltro}
+                            projectName={focusedProject?.nome_projeto}
+                        />
                     </div>
                 </div>
             </div>
@@ -1200,6 +1322,12 @@ export default function Dashboard({ subTab = 'overview' }: DashboardProps) {
             )}
             </div>
             )}
+            {subTab === 'by-front' && (
+                <div className="glass-panel rounded-2xl border border-white/10 p-4">
+                    <FrontStatusSection resumos={resumosFrente} statusByCode={statusByCode} />
+                </div>
+            )}
+
             {subTab === 'daily-status' && (
             <div className="glass-panel rounded-2xl overflow-hidden border border-white/10 p-0">
                 <button

@@ -8,6 +8,7 @@ const toneClass: Record<HealthTone, string> = {
     orange: 'text-orange-700 dark:text-orange-300',
     yellow: 'text-amber-700 dark:text-amber-300',
     green: 'text-green-700 dark:text-green-300',
+    slate: 'text-slate-600 dark:text-slate-300',
 };
 
 const iconMap = {

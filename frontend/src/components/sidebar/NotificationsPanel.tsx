@@ -114,7 +114,7 @@ export function NotificationsPanel({
                                         onClick={() => onNavigate(TAB_BY_SOURCE[item.sourceTab] || 'dashboard', item.id)}
                                         className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--input-bg)] hover:opacity-90 text-[var(--text-primary)] border border-[var(--input-border)] transition-colors"
                                     >
-                                        {t('sidebar.open')} {TAB_BY_SOURCE[item.sourceTab] === 'qa-activities' ? 'Atividades QA' : t('common.dashboard')}
+                                        {t('sidebar.open')} {TAB_BY_SOURCE[item.sourceTab] === 'qa-activities' ? t('common.management') : t('common.dashboard')}
                                     </button>
                                     <button
                                         onClick={() => onDismiss(item.id)}

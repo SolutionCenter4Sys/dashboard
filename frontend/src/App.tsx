@@ -23,6 +23,9 @@ import ChangePassword from './pages/ChangePassword';
 import { usePasswordChangeGuard } from './hooks/usePasswordChangeGuard';
 import { NotificationProvider } from './contexts/NotificationContext';
 
+/** Desativado para a demo: entra direto no dashboard, sem autenticação. */
+const LOGIN_ENABLED: boolean = false;
+
 function AppContent() {
   const { t } = useTranslation();
   const { user, profile, loading: authLoading } = useAuth();
@@ -56,6 +59,7 @@ function AppContent() {
   const secondaryItemsByPrimary: Record<Tab, SecondaryTabItem[]> = {
     dashboard: [
       { id: 'overview', label: 'Quadro Geral' },
+      { id: 'by-front', label: 'Status por Frente' },
       { id: 'evolution', label: 'Evoluções' },
       { id: 'daily-status', label: 'Status do Dia' },
     ],
@@ -146,12 +150,11 @@ function AppContent() {
     );
   }
 
-  if (!user) {
+  if (LOGIN_ENABLED && !user) {
     return <Login />;
   }
 
-  // Se é primeiro login, mostrar tela de troca de senha
-  if (needsPasswordChange && user.email) {
+  if (LOGIN_ENABLED && needsPasswordChange && user?.email) {
     return <ChangePassword onPasswordChanged={handlePasswordChanged} userEmail={user.email} />;
   }
 

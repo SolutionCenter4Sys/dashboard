@@ -93,7 +93,7 @@ function CustomTooltip({ active, payload, label, capacidade }: {
 
 export default function WorkloadCapacityView() {
     const { t } = useTranslation();
-    const { suites, dailyPlans, activeProjectId, projects } = useData();
+    const { suites, dailyPlans, activeProjectId } = useData();
     const [tablePage, setTablePage] = useState(1);
     const [tablePageSize, setTablePageSize] = useState(10);
     const [kpiOpen, setKpiOpen] = useState(true);
@@ -106,7 +106,6 @@ export default function WorkloadCapacityView() {
     const [metaReteste, setMetaReteste] = useState(1.6);
     const [processarCapacidade, setProcessarCapacidade] = useState(1);
 
-    const activeProject = projects.find(p => p.id === activeProjectId);
     const capacidade = capacidadeDia;
 
     // Carrega configuração do time ao trocar de projeto
@@ -313,6 +312,25 @@ export default function WorkloadCapacityView() {
                     </div>
                 )}
             </div>
+
+            {/* ── Alerta obrigatório RN-CAP-03: plano > capacidade (não trava publicação) ── */}
+            {processarCapacidade === 1 && capacidade > 0 && kpis.overloaded > 0 && (
+                <div
+                    role="alert"
+                    className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 flex items-start gap-3"
+                >
+                    <AlertTriangle className="text-amber-400 shrink-0 mt-0.5" size={20} />
+                    <div className="flex-1">
+                        <p className="text-sm font-bold text-amber-300">
+                            O plano do dia passa da capacidade do time
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)] mt-1">
+                            {kpis.overloaded} dia(s) útil(eis) com carga acima de {capacidade} CTs/dia
+                            (pico {kpis.maxDay} CTs). Aviso obrigatório neste ciclo — publicação não é bloqueada.
+                        </p>
+                    </div>
+                </div>
+            )}
 
             {/* ── Seção 1: KPIs ── */}
             <div className="ui-card overflow-hidden p-0">

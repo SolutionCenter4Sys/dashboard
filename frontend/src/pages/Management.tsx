@@ -57,7 +57,6 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     // metaReteste e processarCapacidade: somente leitura (edição na aba Capacidade)
     const [metaReteste, setMetaReteste] = useState<number>(1.6);
     const [processarCapacidade, setProcessarCapacidade] = useState<number>(1);
-    const [importPreviewCount, setImportPreviewCount] = useState<number>(0);
     const [waitingTimeline, setWaitingTimeline] = useState<WaitingTimelineRow[]>([]);
     const [confirmDeleteSuiteId, setConfirmDeleteSuiteId] = useState<string | null>(null);
     const [confirmPublishSuite, setConfirmPublishSuite] = useState<TestSuite | null>(null);
@@ -68,7 +67,6 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
     const spreadsheetInputRef = useRef<HTMLInputElement>(null);
     const suiteImportRef = useRef<HTMLInputElement>(null);
-    const [isImporting, setIsImporting] = useState(false);
     const [importPreview, setImportPreview] = useState<{
         suites: Omit<TestSuite, 'id' | 'created_at'>[];
         fileName: string;
@@ -85,16 +83,6 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
         () => distribution.reduce((acc, plan) => acc + (plan.falha || 0), 0),
         [distribution]
     );
-    const metaDiaBaseAtual = useMemo(() => {
-        if (distribution.length === 0) return 0;
-        const totalDistribuido = distribution.reduce((acc, plan) => acc + (plan.planejado || 0), 0);
-        return totalDistribuido / distribution.length;
-    }, [distribution]);
-    const necessidadeDiariaComReteste = useMemo(
-        () => (processarCapacidade === 1 ? metaDiaBaseAtual + (falhasDistribuidas * metaReteste) : metaDiaBaseAtual),
-        [processarCapacidade, metaDiaBaseAtual, falhasDistribuidas, metaReteste]
-    );
-
     // Load Suite Data on Selection
     useEffect(() => {
         if (selectedSuiteId) {
@@ -248,7 +236,6 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     const handleImportPlanningSpreadsheet = async (file: File) => {
         try {
             const rows = await ImportService.parseSpreadsheet(file);
-            setImportPreviewCount(rows.length);
             if (rows.length === 0) {
                 toast.error('Planilha vazia ou sem linhas de dados.');
                 return;
@@ -407,6 +394,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 cenario: formData.cenario ?? null,
                 total_cenarios: formData.total_cenarios ?? null,
                 versao_planejamento: formData.versao_planejamento ?? 0,
+                entra_nos_totais: formData.entra_nos_totais !== false,
             };
 
             let suiteId = selectedSuiteId;
@@ -488,6 +476,7 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                 cenario: fd.cenario ?? null,
                 total_cenarios: fd.total_cenarios ?? null,
                 versao_planejamento: fd.versao_planejamento ?? 0,
+                entra_nos_totais: fd.entra_nos_totais !== false,
             };
 
             try {
@@ -603,6 +592,11 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
 
     const doPublishSuite = async () => {
         if (!confirmPublishSuite) return;
+        if (capacityAlert) {
+            toast.warning(
+                `Publicando com aviso de capacidade: pico ${capacityAlert.peak} > ${capacityAlert.capacidade} CTs/dia.`
+            );
+        }
         await updateSuite({
             ...confirmPublishSuite,
             status_publicacao: 'published',
@@ -620,6 +614,19 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
     const expectedTotal = totalExecuted > 0 ? totalExecuted : (formData.total_cts || 0);
     const isDistributionValid = totalPlanned === expectedTotal;
     const distributionDiff = totalPlanned - expectedTotal;
+
+    const capacityAlert = useMemo(() => {
+        if (processarCapacidade !== 1 || capacidadeDia <= 0 || distribution.length === 0) {
+            return null;
+        }
+        const peak = distribution.reduce((max, d) => Math.max(max, d.planejado || 0), 0);
+        if (peak <= capacidadeDia) return null;
+        return {
+            peak,
+            capacidade: capacidadeDia,
+            excess: peak - capacidadeDia,
+        };
+    }, [processarCapacidade, capacidadeDia, distribution]);
 
     // Filter suites based on active project and quick filters
     const filteredSuites = suites.filter(suite => {
@@ -871,6 +878,23 @@ export default function Management({ subTab = 'overview' }: ManagementProps) {
                     </div>
                 </div>
 
+                {capacityAlert && (
+                    <div
+                        role="alert"
+                        className="mx-4 mb-3 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 flex items-start gap-3"
+                    >
+                        <AlertTriangle className="text-amber-400 shrink-0 mt-0.5" size={18} />
+                        <div>
+                            <p className="text-sm font-bold text-amber-300">
+                                O plano do dia passa da capacidade do time
+                            </p>
+                            <p className="text-xs text-[var(--text-secondary)] mt-1">
+                                Pico de {capacityAlert.peak} CTs/dia (capacidade {capacityAlert.capacidade}, excedente +{capacityAlert.excess}).
+                                Aviso obrigatório — publicação não é bloqueada neste ciclo.
+                            </p>
+                        </div>
+                    </div>
+                )}
                 {isPlanningEditorOpen && (
                     <div id="planning-editor-section" className="border-t border-[var(--card-border)]">
                         <PlanningEditor

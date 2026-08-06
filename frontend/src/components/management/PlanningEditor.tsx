@@ -57,6 +57,7 @@ function emptyFormData(): SuiteFormData {
         data_fim: today,
         versao_planejamento: 0,
         status: 'Planejamento',
+        entra_nos_totais: true,
     };
 }
 
@@ -145,6 +146,7 @@ export function PlanningEditor({
                 data_fim: suite.data_fim ?? new Date().toISOString().split('T')[0],
                 versao_planejamento: suite.versao_planejamento ?? 0,
                 status: suite.status ?? 'Planejamento',
+                entra_nos_totais: suite.entra_nos_totais !== false,
             },
             distribution: [],
             showDistribution: false,
@@ -544,7 +546,7 @@ function SuiteCard({
     canRemove,
     isDistributionValid,
     distributionDiff,
-    totalPlanned,
+    totalPlanned: _totalPlanned,
     inline = false,
     onFormChange,
     onDistChange,
@@ -643,6 +645,33 @@ function SuiteCard({
                         />
                     </FieldBlock>
                 </div>
+
+                {/* Entra nos totais oficiais (Home) */}
+                <FieldBlock label="Entra nos totais da Home" large={inline}>
+                    <div className="flex gap-2">
+                        {([true, false] as const).map((val) => {
+                            const active = (fd.entra_nos_totais !== false) === val;
+                            return (
+                                <button
+                                    key={String(val)}
+                                    type="button"
+                                    onClick={() => onFormChange(item.id, { entra_nos_totais: val })}
+                                    className={clsx(
+                                        'flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-all',
+                                        active
+                                            ? 'border-orange-500/50 bg-orange-500/15 text-orange-400'
+                                            : 'border-white/10 text-[var(--text-secondary)] hover:bg-white/5'
+                                    )}
+                                >
+                                    {val ? 'Sim' : 'Não'}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <p className="text-[10px] text-[var(--text-secondary)] mt-1">
+                        Não: suíte cadastrada para fase futura, fora do cálculo oficial.
+                    </p>
+                </FieldBlock>
 
                 {/* Linha 2: Cenário */}
                 <FieldBlock label="Cenário / Contexto" large={inline}>

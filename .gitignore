@@ -86,3 +86,6 @@ scripts/seed-*.js
 # Pastas externas / templates baixados que não fazem parte do projeto
 gentle-wave-decor-main/
 Agents Qualidade/
+
+# Exploração AS-IS / depara RN (interno — não versionar)
+_exploracao-as-is/

@@ -1,5 +1,14 @@
-export type HealthTone = 'emerald' | 'red' | 'orange' | 'yellow' | 'green';
-export type StatusCode = 'concluido' | 'impedido' | 'critico' | 'risco' | 'prazo';
+export type HealthTone = 'emerald' | 'red' | 'orange' | 'yellow' | 'green' | 'slate';
+
+/** Códigos do farol oficial (RN-STS) + Impedido (override / Status Geral). */
+export type StatusCode =
+    | 'nao_iniciado'
+    | 'prazo'
+    | 'risco'
+    | 'critico'
+    | 'concluido'
+    | 'cancelado'
+    | 'impedido';
 
 export type StatusMeta = {
     code: StatusCode;

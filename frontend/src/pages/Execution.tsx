@@ -23,6 +23,7 @@ import { exportToPDF } from '../services/ExportService';
 import { StandardSearchInput } from '../components/ui/StandardSearchInput';
 import { PaginationBar } from '../components/ui/PaginationBar';
 import { useNotifications } from '../contexts/NotificationContext';
+import { toast } from 'sonner';
 import { QuickBugModal } from '../components/execution/QuickBugModal';
 import { PopupInputField } from '../components/ui/PopupInputField';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -198,21 +199,22 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
     const hasCriticalIssues = plan ? (plan.falha > 0 || plan.bloqueado > 0) : false;
 
     // Performance Percentage for Circle
-    // Validação: Soma dos status deve ser igual ao executado
-    const { isDistributionValid } = useMemo(() => {
-        if (!plan) return { isDistributionValid: true };
+    // RN-EXE-01: soma do breakdown do dia deve igualar o planejado do dia
+    // (Passado+Falha+Bloqueado+N/A+Cancelado+Em Execução). Liberado/Não Liberado = estoque.
+    const { isDistributionValid, statusBreakdownSum } = useMemo(() => {
+        if (!plan) return { isDistributionValid: true, statusBreakdownSum: 0 };
 
-        const sum = (plan.passado || 0) + 
-                    (plan.falha || 0) + 
-                    (plan.bloqueado || 0) + 
-                    (plan.na || 0) + 
-                    (plan.cancelado || 0) + 
-                    (plan.em_execucao || 0) + 
-                    (plan.liberado || 0) + 
-                    (plan.nao_liberado || 0);
+        const statusBreakdownSum =
+            (plan.passado || 0) +
+            (plan.falha || 0) +
+            (plan.bloqueado || 0) +
+            (plan.na || 0) +
+            (plan.cancelado || 0) +
+            (plan.em_execucao || 0);
 
-        const isValid = sum === plan.executado;
-        return { isDistributionValid: isValid };
+        const planned = plan.planejado || 0;
+        const isValid = planned === 0 ? statusBreakdownSum === 0 : statusBreakdownSum === planned;
+        return { isDistributionValid: isValid, statusBreakdownSum };
     }, [plan]);
 
     // Get Suite Health Icon
@@ -267,9 +269,21 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
 
     const handleSave = async () => {
         if (!plan || !canSave) return;
+        if (!isDistributionValid) {
+            toast.error(
+                `Breakdown do dia (${statusBreakdownSum}) deve igualar o planejado (${plan.planejado || 0}).`
+            );
+            return;
+        }
         setIsSaving(true);
         try {
-            await saveDailyPlans([plan]);
+            // Compatibilidade com constraint do banco: executado = breakdown + estoque
+            const stock = (plan.liberado || 0) + (plan.nao_liberado || 0);
+            const planToSave = {
+                ...plan,
+                executado: statusBreakdownSum + stock,
+            };
+            await saveDailyPlans([planToSave]);
             const selectedSuite = projectSuites.find((s) => s.id === selectedSuiteId);
             if (selectedSuite && activeProjectId && (plan.executado || 0) < (plan.planejado || 0)) {
                 await addNotification({
@@ -834,6 +848,11 @@ export default function Execution({ onOpenBugsTab = () => {} }: ExecutionProps) 
                                 <StatusInput label={t('execution_page.released')} field="liberado" />
                                 <StatusInput label={t('execution_page.not_released')} field="nao_liberado" />
                             </div>
+                            {!isDistributionValid && plan ? (
+                                <p className="mt-3 text-xs text-rose-400 font-semibold">
+                                    Breakdown ({statusBreakdownSum}) deve igualar o planejado do dia ({plan.planejado || 0}).
+                                </p>
+                            ) : null}
 
                             {/* Footer Actions */}
                             <div className="mt-6 pt-6 border-t border-[var(--card-border)] flex justify-end gap-3">

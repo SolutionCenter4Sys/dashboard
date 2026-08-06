@@ -4,7 +4,7 @@ import { clsx } from 'clsx';
 const LANGUAGES = [
     { code: 'pt', label: 'PT', icon: '/assets/flags/br.svg' },
     { code: 'en', label: 'EN', icon: '/assets/flags/us.svg' },
-    { code: 'es', label: 'ES', icon: '/assets/flags/es.svg' },
+    { code: 'es', label: 'PT-PT', icon: '/assets/flags/pt.svg' },
 ];
 
 export function LangSwitcher({ isCollapsed }: { isCollapsed?: boolean }) {
